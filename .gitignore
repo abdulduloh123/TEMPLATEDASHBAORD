@@ -1,0 +1,44 @@
+# Dependencies
+node_modules
+functions/node_modules
+
+# Build & Runtime Outputs
+dist
+dist-ssr
+.vercel
+.firebase
+*.local
+
+# Logs & Cache
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.cache
+.eslintcache
+
+# Secrets & Credentials (NEVER commit)
+.env
+.env.*
+!.env.example
+*serviceAccount*.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+*private-key*.json
+*.pem
+*.key
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

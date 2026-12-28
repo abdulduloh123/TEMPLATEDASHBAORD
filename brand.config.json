@@ -1,0 +1,84 @@
+{
+  "brand": {
+    "name": "{{BRAND_NAME}}",
+    "shortName": "{{BRAND_SHORT_NAME}}",
+    "tagline": "{{BRAND_TAGLINE}}",
+    "niche": "{{BRAND_NICHE}}",
+    "toneOfVoice": "{{BRAND_TONE_OF_VOICE}}",
+    "domain": "{{BRAND_DOMAIN}}",
+    "crmSourceName": "{{CRM_SOURCE_NAME}}",
+    "sessionStorageKey": "{{SESSION_STORAGE_KEY}}",
+    "faviconUrl": "/favicon.svg"
+  },
+  "theme": {
+    "primaryColor": "{{PRIMARY_COLOR}}",
+    "accentColor": "{{ACCENT_COLOR}}",
+    "fontFamily": "{{FONT_FAMILY}}",
+    "googleFontUrl": "{{GOOGLE_FONT_URL}}"
+  },
+  "contact": {
+    "adminEmail": "{{ADMIN_EMAIL}}",
+    "whatsappNumbers": [
+      "{{WHATSAPP_NUMBER_1}}"
+    ],
+    "defaultWaMessage": "{{DEFAULT_WA_MESSAGE}}",
+    "leadFollowUpTemplate": "{{LEAD_FOLLOWUP_TEMPLATE}}"
+  },
+  "invoice": {
+    "headerTitle": "{{INVOICE_HEADER_TITLE}}",
+    "subtitle": "{{INVOICE_SUBTITLE}}",
+    "prefix": "{{INVOICE_PREFIX}}",
+    "customerLabel": "{{CUSTOMER_LABEL}}",
+    "productFormatLabel": "{{PRODUCT_FORMAT_LABEL}}"
+  },
+  "catalog": {
+    "categoryLabel": "{{CATEGORY_LABEL}}",
+    "itemNameLabel": "{{ITEM_NAME_LABEL}}",
+    "customerPlaceholder": "{{CUSTOMER_PLACEHOLDER}}",
+    "notesPlaceholder": "{{NOTES_PLACEHOLDER}}",
+    "categories": [
+      "{{CATEGORY_1}}",
+      "{{CATEGORY_2}}",
+      "{{CATEGORY_3}}",
+      "Umum/Custom"
+    ],
+    "salesItemGroups": [
+      "{{ITEM_GROUP_1}}",
+      "{{ITEM_GROUP_2}}",
+      "{{ITEM_GROUP_3}}",
+      "Kustom / Lainnya"
+    ],
+    "defaultPrices": {
+      "tier1": 50000,
+      "tier2": 100000,
+      "tier3": 150000,
+      "bundle": 250000
+    }
+  },
+  "businessLogic": {
+    "currency": "IDR",
+    "locale": "id-ID",
+    "commissionStartDate": "{{COMMISSION_START_DATE}}",
+    "commissionRate": 0.1,
+    "dailyBonusThreshold": 1000000,
+    "dailyBonusAmount": 50000,
+    "adCostStartDate": "{{AD_COST_START_DATE}}",
+    "adCostCategory": "Iklan Meta",
+    "saleSources": [
+      "Meta",
+      "TikTok",
+      "WA langsung",
+      "Referensi",
+      "Pelanggan lama",
+      "Lainnya"
+    ]
+  },
+  "driveSamples": {
+    "explorerTitle": "{{DRIVE_EXPLORER_TITLE}}",
+    "searchExamples": [
+      "{{SAMPLE_SEARCH_EXAMPLE_1}}",
+      "{{SAMPLE_SEARCH_EXAMPLE_2}}",
+      "{{SAMPLE_SEARCH_EXAMPLE_3}}"
+    ]
+  }
+}
