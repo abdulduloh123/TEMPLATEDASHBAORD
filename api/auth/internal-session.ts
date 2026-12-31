@@ -5,7 +5,7 @@ import { FieldValue, type QueryDocumentSnapshot } from 'firebase-admin/firestore
 import { QUOTA_MESSAGE, firebaseAuth, firestore, isQuotaError } from '../_lib/clients.js'
 
 const scrypt = promisify(scryptCallback)
-const APP_ID = process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}'
+const APP_ID = process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara'
 const users = () => firestore.collection(`artifacts/${APP_ID}/public/data/usersData`)
 const credentials = () => firestore.collection('internalAuth')
 const HASH_BYTES = 64

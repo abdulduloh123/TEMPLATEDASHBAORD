@@ -2,7 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { firestore } from './clients.js'
 
 const MAX_AGE_MS = 10 * 60_000
-const leads = () => firestore.collection(`artifacts/${process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}'}/public/data/leadsData`)
+const leads = () => firestore.collection(`artifacts/${process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara'}/public/data/leadsData`)
 const clean = (value: unknown, max = 120) => String(value ?? '').replace(/[\r\n]+/g, ' ').slice(0, max)
 
 /**

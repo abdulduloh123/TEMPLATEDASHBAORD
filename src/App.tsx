@@ -16,7 +16,7 @@ import { SALE_SOURCES, AD_COST_CATEGORY } from './features/marketing/adsReport';
 import { useAdExpenses } from './features/marketing/useAdExpenses';
 import CommissionBalance, { LedgerList } from './features/marketing/CommissionBalance';
 import { downloadCsv, addMonthsIso } from './lib/csv';
-import { COMMISSION_START, staffLedger } from './features/marketing/commissionLedger';
+import { calcDailyBonus, resolveCommissionSettings, staffLedger } from './features/marketing/commissionLedger';
 import AdminAuthGate from './features/marketing/AdminAuthGate';
 
 // Dasbor berat dimuat hanya saat dibuka.
@@ -205,14 +205,14 @@ useEffect(() => {
         const style = document.createElement('style');
         style.innerHTML = `
       @import url('${brandConfig.theme.googleFontUrl}');
-      body { font-family: '${brandConfig.theme.fontFamily}', sans-serif; }
-      .hero-bg { background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 58, 138, 0.9) 100%); position: relative; overflow: hidden; }
+      body { font-family: '${brandConfig.theme.fontFamily}', sans-serif; background-color: #ffffff; color: #0f172a; }
+      .hero-bg { background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 65%, #fffbeb 100%); position: relative; overflow: hidden; }
       .gold-text { color: ${brandConfig.theme.accentColor}; }
       .cta-pulse { animation: pulse-animation 2s infinite; }
       @keyframes pulse-animation {
-          0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
-          70% { box-shadow: 0 0 0 10px rgba(251, 191, 36, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+          0% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.45); }
+          70% { box-shadow: 0 0 0 10px rgba(2, 132, 199, 0); }
+          100% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0); }
       }
     `;
         document.head.appendChild(style);
@@ -562,25 +562,29 @@ function LoginPage({ setView, onLogin, authenticateInternalUser, writeActivityLo
     };
 
     return (
-        <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center p-4">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden">
-                <div className="bg-blue-900 p-6 text-center">
-                    <Lock size={40} className="text-yellow-400 mx-auto mb-3" />
-                    <h2 className="text-2xl font-bold text-white">Portal HRIS & Admin</h2>
-                    <p className="text-blue-200 text-sm">{BRAND_NAME}</p>
+        <div className="min-h-screen bg-white flex flex-col justify-center items-center p-4 relative overflow-hidden">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(14,165,233,0.09),_transparent_45%),radial-gradient(circle_at_bottom_left,_rgba(180,83,9,0.08),_transparent_45%)] pointer-events-none" />
+            <div className="w-full max-w-md bg-white rounded-3xl shadow-xl shadow-sky-900/5 border border-slate-200 overflow-hidden relative z-10">
+                <div className="h-1.5 bg-gradient-to-r from-sky-500 via-sky-600 to-amber-700" />
+                <div className="bg-white px-6 pt-8 pb-5 text-center border-b border-slate-100">
+                    <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center mx-auto mb-3 shadow-sm">
+                        <Lock size={28} className="text-amber-700" />
+                    </div>
+                    <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Portal Internal & Admin</h2>
+                    <p className="text-sky-700 text-sm font-semibold mt-0.5">{BRAND_NAME}</p>
                 </div>
-                <div className="p-8">
-                    {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-4 border border-red-200">{error}</div>}
+                <div className="p-8 bg-white">
+                    {error && <div className="bg-rose-50 text-rose-700 p-3 rounded-xl text-sm mb-4 border border-rose-200">{error}</div>}
                     <form onSubmit={handleSubmit} className="space-y-5">
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
-                            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} required className="w-full border-gray-300 border px-4 py-2 rounded-lg bg-white text-gray-855" placeholder="Masukkan username" />
+                            <label className="block text-sm font-semibold text-slate-700 mb-1">Username</label>
+                            <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} required className="w-full border-slate-200 border px-4 py-2.5 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500" placeholder="Masukkan username" />
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" className="w-full border-gray-300 border px-4 py-2 rounded-lg bg-white text-gray-855" placeholder="••••••••" />
+                            <label className="block text-sm font-semibold text-slate-700 mb-1">Password</label>
+                            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" className="w-full border-slate-200 border px-4 py-2.5 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500" placeholder="••••••••" />
                         </div>
-                        <button type="submit" disabled={busy} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-md transition flex justify-center items-center gap-2 disabled:opacity-60">
+                        <button type="submit" disabled={busy} className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 rounded-xl shadow-md shadow-sky-600/20 transition flex justify-center items-center gap-2 disabled:opacity-60">
                             {busy ? 'Memeriksa akun…' : 'Masuk Dashboard'} {!busy && <ArrowRight size={18} />}
                         </button>
                     </form>
@@ -602,81 +606,80 @@ function Dashboard({
     const [activeTab, setActiveTab] = useState(user.role === 'staff' ? 'input' : 'overview');
     const { adExpenses, adExpensesError } = useAdExpenses(auth, user.role === 'admin');
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const commissionSettings = resolveCommissionSettings(appSettings);
 
     const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
     return (
-        <div className="flex h-screen bg-gray-100 overflow-hidden relative">
+        <div className="flex h-screen bg-slate-50/70 overflow-hidden relative">
 
             {/* 1. MOBILE HEADER BAR */}
-            <div className="bg-blue-900 text-white p-4 flex justify-between items-center md:hidden shadow-md fixed top-0 left-0 right-0 z-45">
-                <div className="flex items-center gap-2">
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg"
-                        alt="Logo" className="h-8 w-auto" />
-                    <span className="font-bold text-sm">{BRAND_NAME}</span>
+            <div className="bg-white text-slate-900 border-b border-slate-200 p-4 flex justify-between items-center md:hidden shadow-xs fixed top-0 left-0 right-0 z-45">
+                <div className="flex items-center gap-2.5">
+                    <img src={appSettings?.favicon || brandConfig.brand.faviconUrl}
+                        alt={BRAND_NAME} className="h-8 w-8 rounded-lg object-contain border border-slate-100 bg-sky-50 p-0.5" />
+                    <span className="font-extrabold text-sm text-slate-900">{BRAND_NAME}</span>
                 </div>
-                <button onClick={toggleSidebar} className="p-1.5 hover:bg-blue-800 rounded-lg">
+                <button onClick={toggleSidebar} className="p-1.5 text-slate-700 hover:bg-sky-50 hover:text-sky-700 rounded-lg transition">
                     <Menu size={24} />
                 </button>
             </div>
 
             {/* Backdrop Overlay untuk Sidebar Mobile */}
             {isSidebarOpen && (
-                <div className="fixed inset-0 bg-black/50 z-40 md:hidden animate-fade-in" onClick={toggleSidebar}></div>
+                <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px] z-40 md:hidden animate-fade-in" onClick={toggleSidebar}></div>
             )}
 
-            {/* 2. SIDEBAR NAVIGATION */}
-            <div className={`fixed md:static inset-y-0 left-0 bg-blue-900 text-white w-64 z-50 transform ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-350 flex flex-col`}>
-                <div className="p-6 text-center border-b border-blue-800">
-                    <div className="w-16 h-16 bg-white/10 rounded-full mx-auto flex items-center justify-center mb-3"><User size={32} className="text-yellow-400" /></div>
-                    <h3 className="font-bold text-lg truncate px-2">{user.name}</h3>
-                    <span className="bg-blue-800 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider text-blue-200">{user.role} Role</span>
+            {/* 2. SIDEBAR NAVIGATION (White-Dominant + Sky Blue + Dark Gold) */}
+            <div className={`fixed md:static inset-y-0 left-0 bg-white text-slate-700 border-r border-slate-200 w-64 z-50 transform ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 transition-transform duration-350 flex flex-col shadow-sm`}>
+                <div className="h-1 bg-gradient-to-r from-sky-500 via-sky-600 to-amber-700 shrink-0" />
+                <div className="p-5 text-center border-b border-slate-100">
+                    <div className="w-14 h-14 bg-sky-50 border border-sky-100 rounded-2xl mx-auto flex items-center justify-center mb-3 shadow-xs">
+                        <User size={28} className="text-amber-700" />
+                    </div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-700 truncate px-2">{BRAND_NAME}</p>
+                    <h3 className="font-bold text-base text-slate-900 truncate px-2 mt-0.5">{user.name}</h3>
+                    <span className="inline-block mt-1.5 bg-amber-50 border border-amber-200 px-3 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider text-amber-800">{user.role} Role</span>
                 </div>
 
-                <nav className="flex-grow p-4 space-y-2 overflow-y-auto">
+                <nav className="flex-grow p-3.5 space-y-1.5 overflow-y-auto">
                     {user.role === 'admin' && (
                         <>
-                            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-2 mt-2 px-2">Keuangan & Performa</div>
+                            <div className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider mb-1.5 mt-1 px-2.5">Keuangan & Performa</div>
                             <SidebarBtn icon={<LayoutDashboard />} label="Overview Bisnis" active={activeTab === 'overview'} onClick={() => { setActiveTab('overview'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<PlusCircle />} label="Input Pemasukan" active={activeTab === 'input'} onClick={() => { setActiveTab('input'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<DollarSign />} label="Laporan Finansial" active={activeTab === 'all_sales'} onClick={() => { setActiveTab('all_sales'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<Award />} label="Penggajian Komisi" active={activeTab === 'commission'} onClick={() => { setActiveTab('commission'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<Trophy />} label="Leaderboard Sales" active={activeTab === 'leaderboard'} onClick={() => { setActiveTab('leaderboard'); setIsSidebarOpen(false); }} />
 
-                            <div className="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-2 mt-6 px-2">Manajemen Konten</div>
-                            
+                            <div className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider mb-1.5 mt-5 px-2.5">Produk, CRM & Iklan</div>
                             <SidebarBtn icon={<Package />} label="Katalog Produk" active={activeTab === 'manage_catalog'} onClick={() => { setActiveTab('manage_catalog'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Book />} label="Samples" active={false} onClick={() => { window.location.href = '/samples#/cari'; }} />
                             <SidebarBtn icon={<Users />} label="Manajemen Staff" active={activeTab === 'manage_staff'} onClick={() => { setActiveTab('manage_staff'); setIsSidebarOpen(false); }} />
                             <SidebarBtn 
     icon={
         <div className="relative">
             <MessageCircle />
-            {unreadLeadsCount > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full animate-ping"></span>}
+            {unreadLeadsCount > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping"></span>}
         </div>
     } 
     label={`Pusat Leads (CRM) ${unreadLeadsCount > 0 ? `(${unreadLeadsCount})` : ''}`} 
     active={activeTab === 'manage_leads'} 
     onClick={() => { setActiveTab('manage_leads'); setIsSidebarOpen(false); }} 
 />
-                            <SidebarBtn icon={<BarChart3 />} label="Performa Iklan" active={activeTab === 'ads_performance'} onClick={() => { setActiveTab('ads_performance'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Filter />} label="Meta Ads & Pixel" active={activeTab === 'meta_settings'} onClick={() => { setActiveTab('meta_settings'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<RefreshCw />} label="WA Rotator" active={activeTab === 'wa_rotator'} onClick={() => { setActiveTab('wa_rotator'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Eye />} label="Meta Pixel (Global)" active={activeTab === 'global_pixel'} onClick={() => { setActiveTab('global_pixel'); setIsSidebarOpen(false); }} />
+                            <SidebarBtn icon={<BarChart3 />} label="Performa Iklan (Meta)" active={activeTab === 'ads_performance'} onClick={() => { setActiveTab('ads_performance'); setIsSidebarOpen(false); }} />
+                            <SidebarBtn icon={<Filter />} label="Pengaturan Meta Ads" active={activeTab === 'meta_settings'} onClick={() => { setActiveTab('meta_settings'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<TrendingUp />} label="Traffic & Sumber" active={activeTab === 'traffic'} onClick={() => { setActiveTab('traffic'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Lock />} label="Favicon & Brand" active={activeTab === 'brand_settings'} onClick={() => { setActiveTab('brand_settings'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Package />} label="Atur File Drive" active={activeTab === 'manage_admin_drive'} onClick={() => { setActiveTab('manage_admin_drive'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Clock />} label="Log Akses Drive" active={activeTab === 'manage_admin_logs'} onClick={() => { setActiveTab('manage_admin_logs'); setIsSidebarOpen(false); }} />
+                            <SidebarBtn icon={<Lock />} label="Brand & Komisi" active={activeTab === 'brand_settings'} onClick={() => { setActiveTab('brand_settings'); setIsSidebarOpen(false); }} />
                         </>
                     )}
                   {user.role === 'staff' && (
     <>
-        {/* Tombol Leads CRM Baru Untuk Sales dengan Indikator Angka Notifikasi */}
+        <div className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider mb-1.5 mt-1 px-2.5">Menu Sales</div>
         <SidebarBtn 
             icon={
                 <div className="relative">
                     <MessageCircle />
-                    {unreadLeadsCount > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full animate-ping"></span>}
+                    {unreadLeadsCount > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping"></span>}
                 </div>
             } 
             label={`Pusat Leads CRM ${unreadLeadsCount > 0 ? `(${unreadLeadsCount})` : ''}`} 
@@ -687,14 +690,12 @@ function Dashboard({
         <SidebarBtn icon={<PlusCircle />} label="Input Closingan" active={activeTab === 'input'} onClick={() => { setActiveTab('input'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<ShoppingBag />} label="Riwayat Penjualan" active={activeTab === 'my_sales'} onClick={() => { setActiveTab('my_sales'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<Award />} label="Laporan Komisi Saya" active={activeTab === 'my_commissions'} onClick={() => { setActiveTab('my_commissions'); setIsSidebarOpen(false); }} />
-        <SidebarBtn icon={<Book />} label="Samples" active={false} onClick={() => { window.location.href = '/samples#/cari'; }} />
-                            <SidebarBtn icon={<Book />} label="Unduh Sampel Perangkat" active={activeTab === 'resource_hub'} onClick={() => { setActiveTab('resource_hub'); setIsSidebarOpen(false); }} />
                             <SidebarBtn icon={<BarChart3 />} label="Buku Kas Penjualan" active={activeTab === 'my_ledger'} onClick={() => { setActiveTab('my_ledger'); setIsSidebarOpen(false); }} />
                         </>
                     )}
                 </nav>
-                <div className="p-4 border-t border-blue-800">
-                    <button onClick={onLogout} className="w-full flex items-center justify-center gap-2 text-blue-200 hover:text-white hover:bg-red-500/20 px-4 py-2 rounded-lg transition"><LogOut size={16} /> Keluar</button>
+                <div className="p-3.5 border-t border-slate-100">
+                    <button onClick={onLogout} className="w-full flex items-center justify-center gap-2 text-slate-600 hover:text-rose-700 hover:bg-rose-50 px-4 py-2.5 rounded-xl font-semibold text-sm transition"><LogOut size={16} /> Keluar</button>
                 </div>
             </div>
 
@@ -722,6 +723,7 @@ function Dashboard({
                             updateExpense={updateExpense}
                             deleteExpense={deleteExpense}
                             showConfirm={showConfirm}
+                            commissionSettings={commissionSettings}
                         />
                     )}
                     {user.role === 'admin' && activeTab === 'commission' && (
@@ -733,6 +735,7 @@ function Dashboard({
                             payCommissionBalance={payCommissionBalance}
                             showAlert={showAlert}
                             showConfirm={showConfirm}
+                            commissionSettings={commissionSettings}
                         />
                     )}
                     {user.role === 'admin' && activeTab === 'leaderboard' && <Leaderboard salesData={salesData} />}
@@ -742,7 +745,7 @@ function Dashboard({
     <ManageLeadsMeta leadsData={leadsData} showAlert={showAlert} db={db} appId={appId} user={user} appSettings={appSettings} />
                     )}
                     {user.role === 'admin' && activeTab === 'ads_performance' && (
-                        <React.Suspense fallback={LazyFallback}><AdsPerformance auth={auth} sales={salesData} leads={leadsData} /></React.Suspense>
+                        <React.Suspense fallback={LazyFallback}><AdsPerformance auth={auth} sales={salesData} leads={leadsData} commissionSettings={commissionSettings} /></React.Suspense>
                     )}
                     {user.role === 'admin' && activeTab === 'meta_settings' && (
                         <MetaPixelSettings db={db} appId={appId} cfg={metaCfg} lps={metaLps || []} showAlert={showAlert} showConfirm={showConfirm} />
@@ -774,7 +777,7 @@ function Dashboard({
                     {user.role === 'staff' && activeTab === 'input' && <StaffInputForm salesData={salesData} addSale={addSale} userName={user.name} setTab={setActiveTab} catalogData={catalogData} writeActivityLog={writeActivityLog} appSettings={appSettings} leadsData={leadsData} db={db} appId={appId} username={user.username} />}
                     {user.role === 'staff' && activeTab === 'my_sales' && <SalesTable data={salesData.filter(s => s.staffName === user.name)} title="Riwayat Penjualan Saya" showFilters={false} isAdmin={false} />}
                     {user.role === 'staff' && activeTab === 'my_commissions' && (
-                        <StaffCommissions staffName={user.name} salesData={salesData} payoutsData={payoutsData} />
+                        <StaffCommissions staffName={user.name} salesData={salesData} payoutsData={payoutsData} commissionSettings={commissionSettings} />
                     )}
                 </main>
             </div>
@@ -786,9 +789,9 @@ function Dashboard({
 
 function SidebarBtn({ icon, label, active, onClick }) {
     return (
-        <button onClick={onClick} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-sm ${active ? 'bg-blue-600 text-white shadow' : 'text-blue-200 hover:bg-blue-800 hover:text-white'}`}>
-            {React.cloneElement(icon, { size: 18 })}
-            <span className="font-medium">{label}</span>
+        <button onClick={onClick} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm ${active ? 'bg-sky-50 text-sky-800 border border-sky-200/80 shadow-xs font-bold' : 'text-slate-600 hover:bg-slate-50 hover:text-sky-700 font-medium'}`}>
+            <span className={active ? 'text-sky-600' : 'text-slate-400'}>{React.cloneElement(icon, { size: 18 })}</span>
+            <span className="truncate">{label}</span>
         </button>
     );
 }
@@ -855,6 +858,7 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
 
     const [chartPeriod, setChartPeriod] = useState('daily');
 
+    const commissionSettings = resolveCommissionSettings(appSettings);
     const filteredSales = salesData.filter(s => s.date >= startDate && s.date <= endDate);
     const filteredExpenses = expensesData.filter(e => e.date >= startDate && e.date <= endDate);
 
@@ -865,17 +869,14 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
     let totalBonusCost = 0;
 
     filteredSales.filter(sale => !sale.noCommission).forEach(sale => {
-        totalCommissionCost += sale.amount * 0.10;
+        totalCommissionCost += sale.amount * commissionSettings.commissionRate;
         const dayKey = `${sale.staffName}_${sale.date}`;
         if (!staffDailySales[dayKey]) staffDailySales[dayKey] = 0;
         staffDailySales[dayKey] += sale.amount;
     });
 
     Object.values(staffDailySales).forEach(dailyAmount => {
-        if (dailyAmount >= 1000000) {
-            const multipliers = Math.floor(dailyAmount / 1000000);
-            totalBonusCost += 50000 * multipliers;
-        }
+        totalBonusCost += calcDailyBonus(dailyAmount, commissionSettings);
     });
 
     const totalCommissionExpenses = totalCommissionCost + totalBonusCost;
@@ -903,14 +904,12 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
         let dayBonus = 0;
         const staffSalesOnDay = {};
         salesOnDay.forEach(sale => {
-            dayCommission += sale.amount * 0.10;
+            dayCommission += sale.amount * commissionSettings.commissionRate;
             if (!staffSalesOnDay[sale.staffName]) staffSalesOnDay[sale.staffName] = 0;
             staffSalesOnDay[sale.staffName] += sale.amount;
         });
         Object.values(staffSalesOnDay).forEach(amt => {
-            if (amt >= 1000000) {
-                dayBonus += 50000 * Math.floor(amt / 1000000);
-            }
+            dayBonus += calcDailyBonus(amt, commissionSettings);
         });
 
         const expenses = opExpenses + dayCommission + dayBonus;
@@ -944,15 +943,13 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
         let monthBonus = 0;
         const staffDailySalesInMonth = {};
         salesInMonth.forEach(sale => {
-            monthCommission += sale.amount * 0.10;
+            monthCommission += sale.amount * commissionSettings.commissionRate;
             const dayKey = `${sale.staffName}_${sale.date}`;
             if (!staffDailySalesInMonth[dayKey]) staffDailySalesInMonth[dayKey] = 0;
             staffDailySalesInMonth[dayKey] += sale.amount;
         });
         Object.values(staffDailySalesInMonth).forEach(amt => {
-            if (amt >= 1000000) {
-                monthBonus += 50000 * Math.floor(amt / 1000000);
-            }
+            monthBonus += calcDailyBonus(amt, commissionSettings);
         });
 
         const expenses = opExpenses + monthCommission + monthBonus;
@@ -1044,7 +1041,7 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
                 </div>
             </div>
 
-            <React.Suspense fallback={LazyFallback}><BusinessPulse auth={auth} sales={salesData} leads={leadsData} from={startDate} to={endDate} /></React.Suspense>
+            <React.Suspense fallback={LazyFallback}><BusinessPulse auth={auth} sales={salesData} leads={leadsData} from={startDate} to={endDate} commissionSettings={commissionSettings} /></React.Suspense>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center justify-between hover:shadow-md transition animate-in">
@@ -1304,7 +1301,8 @@ function SalesTable({
     addExpense,
     updateExpense,
     deleteExpense,
-    showConfirm
+    showConfirm,
+    commissionSettings = resolveCommissionSettings(null)
 }) {
     const [subTab, setSubTab] = useState('sales');
     const [cashFlowPeriod, setCashFlowPeriod] = useState('daily');
@@ -1400,14 +1398,12 @@ function SalesTable({
         let dayBonus = 0;
         const staffSales = {};
         salesOnDay.forEach(sale => {
-            commission += sale.amount * 0.10;
+            commission += sale.amount * commissionSettings.commissionRate;
             if (!staffSales[sale.staffName]) staffSales[sale.staffName] = 0;
             staffSales[sale.staffName] += sale.amount;
         });
         Object.values(staffSales).forEach(amt => {
-            if (amt >= 1000000) {
-                dayBonus += 50000 * Math.floor(amt / 1000000);
-            }
+            dayBonus += calcDailyBonus(amt, commissionSettings);
         });
         return commission + dayBonus;
     };
@@ -1418,15 +1414,13 @@ function SalesTable({
         let monthBonus = 0;
         const staffDailySales = {};
         salesInMonth.forEach(sale => {
-            commission += sale.amount * 0.10;
+            commission += sale.amount * commissionSettings.commissionRate;
             const dayKey = `${sale.staffName}_${sale.date}`;
             if (!staffDailySales[dayKey]) staffDailySales[dayKey] = 0;
             staffDailySales[dayKey] += sale.amount;
         });
         Object.values(staffDailySales).forEach(amt => {
-            if (amt >= 1000000) {
-                monthBonus += 50000 * Math.floor(amt / 1000000);
-            }
+            monthBonus += calcDailyBonus(amt, commissionSettings);
         });
         return commission + monthBonus;
     };
@@ -2348,7 +2342,11 @@ function Leaderboard({ salesData }) {
     );
 }
 
-function CommissionReport({ salesData, payoutsData, usersData, payStaffCommission, payCommissionBalance, showAlert, showConfirm }) {
+function CommissionReport({ salesData, payoutsData, usersData, payStaffCommission, payCommissionBalance, showAlert, showConfirm, commissionSettings = resolveCommissionSettings(null) }) {
+    const ratePercent = Number((commissionSettings.commissionRate * 100).toFixed(2));
+    const bonusThresholdLabel = commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0
+        ? `Kelipatan Rp ${commissionSettings.dailyBonusThreshold.toLocaleString('id-ID')}`
+        : 'Nonaktif';
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
     const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
@@ -2366,12 +2364,12 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
     });
 
     const reportData = Object.keys(staffStats).map(name => {
-        const komisi = staffStats[name].total * 0.10;
+        const komisi = staffStats[name].total * commissionSettings.commissionRate;
         let bonus = 0, kelipatanTotal = 0;
         Object.values(staffStats[name].perDay).forEach(omzet => {
-            if (omzet >= 1000000) {
-                const kelipatan = Math.floor(omzet / 1000000);
-                bonus += 50000 * kelipatan;
+            if (commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0 && omzet >= commissionSettings.dailyBonusThreshold) {
+                const kelipatan = Math.floor(omzet / commissionSettings.dailyBonusThreshold);
+                bonus += commissionSettings.dailyBonusAmount * kelipatan;
                 kelipatanTotal += kelipatan;
             }
         });
@@ -2379,7 +2377,7 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         // SISTEM BARU: Menghitung akumulasi komisi yang BELUM DIBAYAR (Pending/Unpaid) pada periode ini
         const staffSalesAll = salesData.filter(s => s.staffName === name && s.date >= startDate && s.date <= endDate && !s.noCommission);
         const unpaidSales = staffSalesAll.filter(s => s.paymentStatus !== 'paid');
-        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * 0.10), 0);
+        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * commissionSettings.commissionRate), 0);
         
         const dailyUnpaid = {};
         unpaidSales.forEach(sale => {
@@ -2388,13 +2386,10 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         });
         let unpaidBonus = 0;
         Object.values(dailyUnpaid).forEach(amount => {
-            if (amount >= 1000000) {
-                unpaidBonus += 50000 * Math.floor(amount / 1000000);
-            }
+            unpaidBonus += calcDailyBonus(amount, commissionSettings);
         });
-        // Dari 1 Nov, tagihan staf = Saldo Komisi di atas (sudah dikurangi tombol Cairkan), supaya angka atas dan bawah sama.
-        const totalUnpaid = endDate >= COMMISSION_START
-            ? Math.round(staffLedger(name, salesData, payoutsData).balance)
+        const totalUnpaid = endDate >= commissionSettings.commissionStartDate
+            ? Math.round(staffLedger(name, salesData, payoutsData, commissionSettings).balance)
             : unpaidCommission + unpaidBonus;
 
         return { 
@@ -2428,7 +2423,7 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         );
 
         const unpaidSales = staffSales.filter(s => s.paymentStatus !== 'paid');
-        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * 0.10), 0);
+        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * commissionSettings.commissionRate), 0);
 
         const dailyUnpaid = {};
         unpaidSales.forEach(sale => {
@@ -2439,9 +2434,9 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         let unpaidBonus = 0;
         let multipliers = 0;
         Object.values(dailyUnpaid).forEach(amount => {
-            if (amount >= 1000000) {
-                const mult = Math.floor(amount / 1000000);
-                unpaidBonus += 50000 * mult;
+            if (commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0 && amount >= commissionSettings.dailyBonusThreshold) {
+                const mult = Math.floor(amount / commissionSettings.dailyBonusThreshold);
+                unpaidBonus += commissionSettings.dailyBonusAmount * mult;
                 multipliers += mult;
             }
         });
@@ -2460,7 +2455,7 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
 
     const executePayment = () => {
         // From the start date the balance below is the only way to pay, so nothing is paid twice.
-        if (new Date().toLocaleDateString('en-CA') >= COMMISSION_START) {
+        if (new Date().toLocaleDateString('en-CA') >= commissionSettings.commissionStartDate) {
             showAlert("Pencairan kini lewat bagian Saldo Komisi di halaman ini.", "Peringatan", "warning");
             return;
         }
@@ -2486,7 +2481,7 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                 <p className="text-gray-500 text-sm mt-1">Rekap performa omzet dan rincian pelunasan gaji/bonus komisi staff pendidik.</p>
             </div>
 
-            <CommissionBalance sales={salesData} payouts={payoutsData} onPay={payCommissionBalance} />
+            <CommissionBalance sales={salesData} payouts={payoutsData} onPay={payCommissionBalance} commissionSettings={commissionSettings} />
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-150 h-fit animate-in">
@@ -2549,11 +2544,11 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                                         <span className="font-bold text-gray-800">{calcResult.salesCount} Transaksi</span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span>Komisi Dasar (10%):</span>
+                                        <span>Komisi Dasar ({ratePercent}%):</span>
                                         <span className="font-bold text-gray-800">Rp {calcResult.commission.toLocaleString('id-ID')}</span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span>Bonus Kelipatan 1Jt:</span>
+                                        <span>Bonus ({bonusThresholdLabel}):</span>
                                         <span className="font-bold text-gray-800">Rp {calcResult.bonus.toLocaleString('id-ID')} ({calcResult.multipliers}x)</span>
                                     </div>
                                     <div className="flex justify-between border-t pt-2 text-sm font-black text-gray-850">
@@ -2588,13 +2583,13 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
 
                     <div className="overflow-hidden rounded-xl border">
                         <table className="w-full text-left text-sm hidden md:table bg-white">
-                            <thead className="bg-blue-900 text-white">
+                            <thead className="bg-sky-50 text-sky-950 border-b border-sky-100">
                                 <tr>
                                     <th className="px-4 py-3.5 font-bold">Staff</th>
                                     <th className="px-4 py-3.5 text-right font-bold">Omzet</th>
-                                    <th className="px-4 py-3.5 text-right font-bold">Komisi (10%)</th>
-                                    <th className="px-4 py-3.5 text-right font-bold">Bonus (Kelipatan 1Jt)</th>
-                                    <th className="px-4 py-3.5 text-right font-bold bg-blue-850">Total Cair</th>
+                                    <th className="px-4 py-3.5 text-right font-bold">Komisi ({ratePercent}%)</th>
+                                    <th className="px-4 py-3.5 text-right font-bold">Bonus ({bonusThresholdLabel})</th>
+                                    <th className="px-4 py-3.5 text-right font-bold bg-amber-50/70 text-amber-900">Total Cair</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -2644,11 +2639,11 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                                             <span>Omzet Penjualan:</span>
                                             <span className="text-right font-bold text-gray-800">Rp {d.total.toLocaleString('id-ID')}</span>
 
-                                            <span>Komisi Dasar (10%):</span>
-                                            <span className="text-right text-blue-600 font-bold">Rp {d.komisi.toLocaleString('id-ID')}</span>
+                                            <span>Komisi Dasar ({ratePercent}%):</span>
+                                            <span className="text-right text-sky-700 font-bold">Rp {d.komisi.toLocaleString('id-ID')}</span>
 
-                                            <span>Bonus Kelipatan 1Jt:</span>
-                                            <span className="text-right text-amber-600 font-bold">Rp {d.bonus.toLocaleString('id-ID')} ({d.kelipatanTotal}x)</span>
+                                            <span>Bonus ({bonusThresholdLabel}):</span>
+                                            <span className="text-right text-amber-700 font-bold">Rp {d.bonus.toLocaleString('id-ID')} ({d.kelipatanTotal}x)</span>
                                         </div>
                                     </div>
                                 ))
@@ -2885,14 +2880,16 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
                     );
                 })()}
                 {!isAdmin && (() => {
+                    const cs = resolveCommissionSettings(appSettings);
                     const projected = myTodayTotal + (Number(form.amount) || 0);
-                    const commission = (total) => total * 0.1 + (total >= 1000000 ? 50000 * Math.floor(total / 1000000) : 0);
-                    const toNext = 1000000 - (projected % 1000000);
+                    const commission = (total) => total * cs.commissionRate + calcDailyBonus(total, cs);
+                    const hasBonus = cs.dailyBonusThreshold > 0 && cs.dailyBonusAmount > 0;
+                    const toNext = hasBonus ? cs.dailyBonusThreshold - (projected % cs.dailyBonusThreshold) : 0;
                     return (
-                        <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-xs text-green-900 space-y-1">
-                            <p>Omzet kamu hari ini: <b>Rp {myTodayTotal.toLocaleString('id-ID')}</b> · Estimasi komisi: <b>Rp {commission(myTodayTotal).toLocaleString('id-ID')}</b></p>
-                            {Number(form.amount) > 0 && <p>Dengan closing ini: omzet Rp {projected.toLocaleString('id-ID')} · komisi Rp {commission(projected).toLocaleString('id-ID')}</p>}
-                            <p>Tinggal <b>Rp {toNext.toLocaleString('id-ID')}</b> lagi untuk bonus Rp50.000 berikutnya.</p>
+                        <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-950 space-y-1">
+                            <p>Omzet kamu hari ini: <b>Rp {myTodayTotal.toLocaleString('id-ID')}</b> · Estimasi komisi ({Number((cs.commissionRate * 100).toFixed(2))}%): <b>Rp {Math.round(commission(myTodayTotal)).toLocaleString('id-ID')}</b></p>
+                            {Number(form.amount) > 0 && <p>Dengan closing ini: omzet Rp {projected.toLocaleString('id-ID')} · komisi Rp {Math.round(commission(projected)).toLocaleString('id-ID')}</p>}
+                            {hasBonus && <p>Tinggal <b className="text-amber-800">Rp {toNext.toLocaleString('id-ID')}</b> lagi untuk bonus Rp {cs.dailyBonusAmount.toLocaleString('id-ID')} berikutnya.</p>}
                         </div>
                     );
                 })()}
@@ -3002,14 +2999,15 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
     );
 }
 
-function StaffCommissions({ staffName, salesData, payoutsData }) {
+function StaffCommissions({ staffName, salesData, payoutsData, commissionSettings = resolveCommissionSettings(null) }) {
+    const ratePercent = Number((commissionSettings.commissionRate * 100).toFixed(2));
     const mySales = salesData.filter(s => s.staffName === staffName);
     const myPayouts = payoutsData.filter(p => p.staffName === staffName);
 
     const totalPaid = myPayouts.reduce((acc, curr) => acc + curr.amount, 0);
     // Sales from the start date on appear in the balance history instead.
-    const unpaidSales = mySales.filter(s => s.paymentStatus !== 'paid' && s.date < COMMISSION_START);
-    const ledger = staffLedger(staffName, salesData, payoutsData);
+    const unpaidSales = mySales.filter(s => s.paymentStatus !== 'paid' && s.date < commissionSettings.commissionStartDate);
+    const ledger = staffLedger(staffName, salesData, payoutsData, commissionSettings);
     const totalUnpaid = Math.round(ledger.balance);
 
     return (
@@ -3053,7 +3051,7 @@ function StaffCommissions({ staffName, salesData, payoutsData }) {
 
             <section className="rounded-2xl border bg-white p-5 shadow-sm">
                 <h2 className="mb-2 font-bold text-gray-800">Riwayat Saldo Komisi</h2>
-                <LedgerList ledger={ledger} />
+                <LedgerList ledger={ledger} startDate={commissionSettings.commissionStartDate} />
             </section>
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-150 space-y-4">
@@ -3064,7 +3062,7 @@ function StaffCommissions({ staffName, salesData, payoutsData }) {
 
                 <div className="overflow-hidden rounded-xl border">
                     <table className="w-full text-left text-sm hidden md:table bg-white">
-                        <thead className="bg-blue-900 text-white">
+                        <thead className="bg-sky-50 text-sky-950 border-b border-sky-100">
                             <tr>
                                 <th className="px-4 py-3.5 font-bold">Tanggal Cair</th>
                                 <th className="px-4 py-3.5 font-bold">Periode Kerja</th>
@@ -3127,13 +3125,13 @@ function StaffCommissions({ staffName, salesData, payoutsData }) {
 
                 <div className="overflow-hidden rounded-xl border">
                     <table className="w-full text-left text-sm hidden md:table bg-white">
-                        <thead className="bg-amber-500 text-white">
+                        <thead className="bg-amber-50 text-amber-900 border-b border-amber-200">
                             <tr>
                                 <th className="px-4 py-3.5 font-bold">Tanggal</th>
                                 <th className="px-4 py-3.5 font-bold">Kustomer</th>
                                 <th className="px-4 py-3.5 font-bold">Produk</th>
                                 <th className="px-4 py-3.5 text-right font-bold">Nominal</th>
-                                <th className="px-4 py-3.5 text-center font-bold">Estimasi Komisi (10%)</th>
+                                <th className="px-4 py-3.5 text-center font-bold">Estimasi Komisi ({ratePercent}%)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -3148,7 +3146,7 @@ function StaffCommissions({ staffName, salesData, payoutsData }) {
                                         <td className="px-4 py-4 font-bold text-gray-855">{sale.customer}</td>
                                         <td className="px-4 py-4"><span className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full text-xs font-bold">{sale.product}</span></td>
                                         <td className="px-4 py-4 text-right font-semibold">Rp {sale.amount.toLocaleString('id-ID')}</td>
-                                        <td className="px-4 py-4 text-center font-black text-amber-600">Rp {(sale.amount * 0.10).toLocaleString('id-ID')}</td>
+                                        <td className="px-4 py-4 text-center font-black text-amber-700">Rp {Math.round(sale.amount * commissionSettings.commissionRate).toLocaleString('id-ID')}</td>
                                     </tr>
                                 ))
                             )}
@@ -3174,8 +3172,8 @@ function StaffCommissions({ staffName, salesData, payoutsData }) {
                                         <span>Nominal:</span>
                                         <span className="text-right text-gray-800 font-bold">Rp {sale.amount.toLocaleString('id-ID')}</span>
 
-                                        <span className="border-t pt-1 font-bold text-amber-600">Est. Komisi (10%):</span>
-                                        <span className="text-right border-t pt-1 font-black text-amber-600">Rp {(sale.amount * 0.10).toLocaleString('id-ID')}</span>
+                                        <span className="border-t pt-1 font-bold text-amber-700">Est. Komisi ({ratePercent}%):</span>
+                                        <span className="text-right border-t pt-1 font-black text-amber-700">Rp {Math.round(sale.amount * commissionSettings.commissionRate).toLocaleString('id-ID')}</span>
                                     </div>
                                 </div>
                             ))
@@ -3609,6 +3607,7 @@ export function StaffSalesLedger({ mySalesData }) {
     );
 }
 export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
+    const initialCommission = resolveCommissionSettings(appSettings);
     const [faviconUrl, setFaviconUrl] = React.useState(appSettings.favicon || '');
     const [priceSD, setPriceSD] = React.useState(appSettings.priceSD || 35000);
     const [priceSMP, setPriceSMP] = React.useState(appSettings.priceSMP || 45000);
@@ -3616,9 +3615,14 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
     const [priceLengkap, setPriceLengkap] = React.useState(appSettings.priceLengkap || 150000);
     const [priceKustom, setPriceKustom] = React.useState(appSettings.priceKustom || 50000);
     const [mapelList, setMapelList] = React.useState(appSettings.mapelList || 'Matematika, Bahasa Indonesia, Bahasa Inggris, IPA, IPS, Pancasila / PKn, PAI (Agama), PJOK, Seni Budaya, Tematik, Semua Mapel (Paket)');
+    const [commissionPercent, setCommissionPercent] = React.useState(String(Number((initialCommission.commissionRate * 100).toFixed(2))));
+    const [dailyBonusThreshold, setDailyBonusThreshold] = React.useState(String(initialCommission.dailyBonusThreshold));
+    const [dailyBonusAmount, setDailyBonusAmount] = React.useState(String(initialCommission.dailyBonusAmount));
+    const [commissionStartDate, setCommissionStartDate] = React.useState(initialCommission.commissionStartDate);
 
     React.useEffect(() => {
         if (appSettings) {
+            const cs = resolveCommissionSettings(appSettings);
             setFaviconUrl(appSettings.favicon || '');
             setPriceSD(appSettings.priceSD || 35000);
             setPriceSMP(appSettings.priceSMP || 45000);
@@ -3626,99 +3630,138 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
             setPriceLengkap(appSettings.priceLengkap || 150000);
             setPriceKustom(appSettings.priceKustom || 50000);
             setMapelList(appSettings.mapelList || 'Matematika, Bahasa Indonesia, Bahasa Inggris, IPA, IPS, Pancasila / PKn, PAI (Agama), PJOK, Seni Budaya, Tematik, Semua Mapel (Paket)');
+            setCommissionPercent(String(Number((cs.commissionRate * 100).toFixed(2))));
+            setDailyBonusThreshold(String(cs.dailyBonusThreshold));
+            setDailyBonusAmount(String(cs.dailyBonusAmount));
+            setCommissionStartDate(cs.commissionStartDate);
         }
     }, [appSettings]);
 
     const handleSaveConfig = async (e) => {
         e.preventDefault();
+        const parsedPercent = Math.max(0, Number(commissionPercent) || 0);
+        const parsedThreshold = Math.max(0, Number(dailyBonusThreshold) || 0);
+        const parsedBonus = Math.max(0, Number(dailyBonusAmount) || 0);
         try {
             const settingsCollection = collection(db, 'artifacts', appId, 'public', 'data', 'settingsData');
             await setDoc(doc(settingsCollection, 'global_config'), {
-                favicon: faviconUrl,
+                favicon: faviconUrl.trim(),
                 priceSD: Number(priceSD),
                 priceSMP: Number(priceSMP),
                 priceSMA: Number(priceSMA),
                 priceLengkap: Number(priceLengkap),
                 priceKustom: Number(priceKustom),
-                mapelList: mapelList
+                mapelList: mapelList,
+                commissionRate: parsedPercent / 100,
+                dailyBonusThreshold: parsedThreshold,
+                dailyBonusAmount: parsedBonus,
+                commissionStartDate: commissionStartDate || brandConfig.businessLogic.commissionStartDate,
             }, { merge: true });
-            showAlert("Seluruh konfigurasi harga & daftar mata pelajaran berhasil disimpan!", "Sukses", "success");
+            showAlert("Seluruh konfigurasi brand, tarif, dan aturan komisi berhasil disimpan! Semua perhitungan langsung diperbarui otomatis.", "Sukses", "success");
         } catch {
             showAlert("Gagal mengupdate konfigurasi!", "Error", "error");
         }
     };
 
     return (
-        <div className="bg-white p-6 rounded-2xl border shadow-sm max-w-2xl animate-in fade-in space-y-6">
-            <div className="border-b pb-3">
-                <h3 className="font-extrabold text-blue-950 text-lg">Pengaturan Aplikasi & Atur Tarif</h3>
-                <p className="text-gray-500 text-xs">Kelola branding, harga otomatis, serta daftar pilihan mata pelajaran form staf secara real-time.</p>
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl animate-in fade-in space-y-6">
+            <div className="border-b border-slate-100 pb-3">
+                <h3 className="font-extrabold text-slate-900 text-lg">Pengaturan Brand, Tarif & Komisi</h3>
+                <p className="text-slate-500 text-xs">Kelola branding, aturan komisi & bonus harian staff, harga otomatis, serta daftar produk secara real-time.</p>
             </div>
 
             <form onSubmit={handleSaveConfig} className="space-y-5">
-                {/* Branding */}
-                <div className="space-y-2">
-                    <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider">Aset & Branding</h4>
-                    <div className="space-y-1">
-                        <label className="block text-xs font-bold text-gray-700">Link URL Gambar Ikon Browser (.ico / .png)</label>
-                        <input required type="url" value={faviconUrl} onChange={(e) => setFaviconUrl(e.target.value)} placeholder="https://linkwebsite.com/ikon.png" className="w-full border px-4 py-2 rounded-xl text-xs font-mono text-blue-700 bg-gray-50 focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+                {/* Aturan Komisi & Bonus Dinamis */}
+                <div className="space-y-3 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4">
+                    <div>
+                        <h4 className="text-xs font-extrabold text-amber-800 uppercase tracking-wider">Aturan Komisi & Bonus Staff (Otomatis Global)</h4>
+                        <p className="text-[11px] text-slate-600 mt-0.5">Perubahan di sini langsung memperbarui Overview, Laporan Finansial, Saldo Komisi, Input Staff, dan ROAS Meta secara real-time.</p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Persentase Komisi Staff (%)</label>
+                            <input required type="number" min="0" max="100" step="0.1" value={commissionPercent} onChange={(e) => setCommissionPercent(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Buku Saldo Komisi</label>
+                            <input required type="date" value={commissionStartDate} onChange={(e) => setCommissionStartDate(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Target Omzet Harian per Bonus (Rp)</label>
+                            <input required type="number" min="0" step="50000" value={dailyBonusThreshold} onChange={(e) => setDailyBonusThreshold(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            <p className="text-[10px] text-slate-500 mt-1">Isi 0 jika ingin menonaktifkan bonus harian.</p>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Nominal Bonus per Kelipatan (Rp)</label>
+                            <input required type="number" min="0" step="5000" value={dailyBonusAmount} onChange={(e) => setDailyBonusAmount(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            <p className="text-[10px] text-slate-500 mt-1">Isi 0 jika ingin menonaktifkan bonus harian.</p>
+                        </div>
                     </div>
                 </div>
 
-                <hr className="border-gray-200" />
+                {/* Branding */}
+                <div className="space-y-2">
+                    <h4 className="text-xs font-bold text-sky-800 uppercase tracking-wider">Aset & Branding</h4>
+                    <div className="space-y-1">
+                        <label className="block text-xs font-bold text-slate-700">Link URL Gambar Ikon Browser (.ico / .png / .svg) — Opsional</label>
+                        <input type="text" value={faviconUrl} onChange={(e) => setFaviconUrl(e.target.value)} placeholder="/favicon.svg atau https://domainanda.com/ikon.png" className="w-full border border-slate-200 px-4 py-2 rounded-xl text-xs font-mono text-sky-700 bg-slate-50 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                    </div>
+                </div>
+
+                <hr className="border-slate-200" />
 
                 {/* Atur Penyesuai Harga */}
                 <div className="space-y-3">
-                    <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider">Tarif Dasar Otomatis Form Staf (Rupiah)</h4>
+                    <h4 className="text-xs font-bold text-sky-800 uppercase tracking-wider">Tarif Dasar Otomatis Form Staf (Rupiah)</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Harga per Mapel SD</label>
-                            <input required type="number" value={priceSD} onChange={(e) => setPriceSD(e.target.value)} className="w-full border px-3 py-2 rounded-lg text-sm bg-gray-50 text-gray-800 font-bold" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Harga per Mapel SD</label>
+                            <input required type="number" value={priceSD} onChange={(e) => setPriceSD(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-lg text-sm bg-slate-50 text-slate-800 font-bold" />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Harga per Mapel SMP</label>
-                            <input required type="number" value={priceSMP} onChange={(e) => setPriceSMP(e.target.value)} className="w-full border px-3 py-2 rounded-lg text-sm bg-gray-50 text-gray-800 font-bold" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Harga per Mapel SMP</label>
+                            <input required type="number" value={priceSMP} onChange={(e) => setPriceSMP(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-lg text-sm bg-slate-50 text-slate-800 font-bold" />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Harga per Mapel SMA</label>
-                            <input required type="number" value={priceSMA} onChange={(e) => setPriceSMA(e.target.value)} className="w-full border px-3 py-2 rounded-lg text-sm bg-gray-50 text-gray-800 font-bold" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Harga per Mapel SMA</label>
+                            <input required type="number" value={priceSMA} onChange={(e) => setPriceSMA(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-lg text-sm bg-slate-50 text-slate-800 font-bold" />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Harga Paket Lengkap (SD/SMP/SMA)</label>
-                            <input required type="number" value={priceLengkap} onChange={(e) => setPriceLengkap(e.target.value)} className="w-full border px-3 py-2 rounded-lg text-sm bg-gray-50 text-gray-800 font-bold" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Harga Paket Lengkap (SD/SMP/SMA)</label>
+                            <input required type="number" value={priceLengkap} onChange={(e) => setPriceLengkap(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-lg text-sm bg-slate-50 text-slate-800 font-bold" />
                         </div>
                         <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">Harga Opsi Kustom / Lainnya</label>
-                            <input required type="number" value={priceKustom} onChange={(e) => setPriceKustom(e.target.value)} className="w-full border px-3 py-2 rounded-lg text-sm bg-gray-50 text-gray-800 font-bold" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Harga Opsi Kustom / Lainnya</label>
+                            <input required type="number" value={priceKustom} onChange={(e) => setPriceKustom(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-lg text-sm bg-slate-50 text-slate-800 font-bold" />
                         </div>
                     </div>
                 </div>
 
-                <hr className="border-gray-200" />
+                <hr className="border-slate-200" />
 
                 {/* BARU: Atur Daftar Mapel Dropdown */}
                 <div className="space-y-2">
-                    <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider">Kelola Pilihan Mata Pelajaran (Mapel)</h4>
+                    <h4 className="text-xs font-bold text-sky-800 uppercase tracking-wider">Kelola Pilihan Mata Pelajaran / Topik</h4>
                     <div className="space-y-1">
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">Daftar Mata Pelajaran *(Pisahkan dengan tanda koma)</label>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Daftar Mata Pelajaran / Topik *(Pisahkan dengan tanda koma)</label>
                         <textarea
                             required
                             rows={3}
                             value={mapelList}
                             onChange={(e) => setMapelList(e.target.value)}
                             placeholder="Contoh: Matematika, Bahasa Indonesia, Sejarah, Geografi, Fisika, Kimia"
-                            className="w-full border px-3 py-2 rounded-xl text-xs bg-gray-50 text-gray-800 font-medium focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                            className="w-full border border-slate-200 px-3 py-2 rounded-xl text-xs bg-slate-50 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none"
                         />
-                        <p className="text-[10px] text-gray-400 font-medium mt-1">Tip: Anda bisa menambah mapel baru seperti "Sejarah, Geografi, Antropologi" di atas. Cukup beri tanda koma `,` sebagai pemisah antar mapel.</p>
+                        <p className="text-[10px] text-slate-400 font-medium mt-1">Tip: Anda bisa menambah topik/mapel baru di atas. Cukup beri tanda koma `,` sebagai pemisah.</p>
                     </div>
                 </div>
 
-                <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-[10px] text-blue-800 font-medium">
-                    Setiap perubahan mapel dan harga yang Anda simpan di panel ini akan langsung merubah tampilan aplikasi staf Anda detik itu juga secara real-time tanpa perlu restart server.
+                <div className="bg-sky-50 p-3 rounded-xl border border-sky-100 text-[11px] text-sky-900 font-medium">
+                    Setiap perubahan aturan komisi, tarif, dan daftar topik yang Anda simpan di panel ini langsung berlaku real-time di seluruh dashboard Admin & Staff tanpa restart server.
                 </div>
 
-                <button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-sm shadow transition cursor-pointer border-0">
-                    Simpan Perubahan Aplikasi & Mapel
+                <button type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl text-sm shadow transition cursor-pointer border-0">
+                    Simpan Perubahan Brand, Tarif & Komisi
                 </button>
             </form>
         </div>

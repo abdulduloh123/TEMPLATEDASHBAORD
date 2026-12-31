@@ -16,7 +16,7 @@ service cloud.firestore {
     }
     // WA Rotator and Meta Pixel sign the admin in by email in the same session.
     function isAdmin() {
-      return signedIn() && (internalRole() == 'admin' || request.auth.token.get('email', '') == '{{ADMIN_EMAIL}}');
+      return signedIn() && (internalRole() == 'admin' || request.auth.token.get('email', '') == 'ejafer19@gmail.com');
     }
     function isInternal() {
       return signedIn() && (internalRole() == 'staff' || isAdmin());
@@ -97,13 +97,13 @@ service cloud.firestore {
     match /artifacts/{appId}/metaLandingPages/{slug} {
       allow read: if true;
       allow write: if request.auth != null
-        && request.auth.token.email == '{{ADMIN_EMAIL}}';
+        && request.auth.token.email == 'ejafer19@gmail.com';
     }
 
     match /waGroups/{id} {
       allow read: if true;
       allow write: if request.auth != null
-        && request.auth.token.email == '{{ADMIN_EMAIL}}';
+        && request.auth.token.email == 'ejafer19@gmail.com';
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['counter', 'hits', 'total'])
         && request.resource.data.total == resource.data.total + 1
         && (request.resource.data.counter == resource.data.counter
@@ -113,7 +113,7 @@ service cloud.firestore {
     match /settings/meta {
       allow read: if true;
       allow write: if request.auth != null
-        && request.auth.token.email == '{{ADMIN_EMAIL}}';
+        && request.auth.token.email == 'ejafer19@gmail.com';
     }
 
     // Users may read their own role, but only a project owner can create/edit

@@ -23,7 +23,7 @@ const TOKEN = defineSecret('META_ACCESS_TOKEN');
 const VERIFY = defineSecret('META_VERIFY_TOKEN');
 const APP_SECRET = defineSecret('META_APP_SECRET');
 
-const APP_ID = process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}';
+const APP_ID = process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara';
 const GRAPH = 'https://graph.facebook.com/v23.0'; // sesuaikan dengan versi Graph API terbaru
 const BASE = `artifacts/${APP_ID}/public/data`;
 const CLIENT_EVENTS = ['PageView', 'ViewContent', 'Contact', 'InitiateCheckout']; // event yang boleh dikirim dari browser
@@ -74,7 +74,7 @@ exports.onLeadCreated = onDocumentCreated({ document: `${BASE}/leadsData/{id}`, 
     const l = e.data.data();
     if (l.origin !== 'website') return; // Lead dari Meta Lead Ads sudah tercatat di Meta
     const r = await sendToMeta(await getCfg(), {
-        event_name: 'Lead', event_time: Math.floor(Date.now() / 1000), event_id: l.metaEventId, action_source: 'website', event_source_url: l.url || 'https://{{BRAND_DOMAIN}}',
+        event_name: 'Lead', event_time: Math.floor(Date.now() / 1000), event_id: l.metaEventId, action_source: 'website', event_source_url: l.url || 'https://dashboard.guruhebatnusantara.com',
         user_data: userData(l), custom_data: { content_name: l.lp || 'sampel_gratis' },
     }, TOKEN.value());
     await e.data.ref.update({ 'metaSent.Lead': true, metaLog: JSON.stringify(r).slice(0, 500) });
@@ -88,7 +88,7 @@ exports.onLeadStatus = onDocumentUpdated({ document: `${BASE}/leadsData/{id}`, s
     const r = await sendToMeta(await getCfg(), {
         event_name: 'Purchase', event_time: Math.floor(Date.now() / 1000), event_id: `Purchase_${e.params.id}`,
         action_source: isLeadAd ? 'system_generated' : 'chat', user_data: userData(l),
-        custom_data: { value: Number(l.saleAmount) || 0, currency: 'IDR', ...(isLeadAd && { event_source: 'crm', lead_event_source: '{{CRM_SOURCE_NAME}}' }) },
+        custom_data: { value: Number(l.saleAmount) || 0, currency: 'IDR', ...(isLeadAd && { event_source: 'crm', lead_event_source: 'GuruHebatCRM' }) },
     }, TOKEN.value());
     await e.data.after.ref.update({ 'metaSent.Purchase': true, metaLog: JSON.stringify(r).slice(0, 500) });
 });

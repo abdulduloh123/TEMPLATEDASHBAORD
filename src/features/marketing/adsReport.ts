@@ -4,6 +4,7 @@ export type AdDay = { date: string; campaigns: { id: string; name: string; spend
 
 // Meta spend counts as an expense from this day on; earlier ad costs stay as the manual Marketing records.
 import { brandConfig } from '../../lib/brandConfig';
+import { calcDailyBonus, DEFAULT_COMMISSION_SETTINGS, type CommissionSettings } from './commissionLedger';
 
 export const AD_COST_START = brandConfig.businessLogic.adCostStartDate;
 export const AD_COST_CATEGORY = brandConfig.businessLogic.adCostCategory;
@@ -33,16 +34,16 @@ const leadSource = (source?: string | null) => {
     return value && value !== 'direct' ? value : 'Lainnya';
 };
 
-/** Same rule as the finance report: 10% per sale, plus Rp50.000 per full Rp1 juta a staff sells in a day. */
-export function saleCommissions(sales: Sale[]) {
+/** Uses the active commission rule (dynamically configurable by Admin). */
+export function saleCommissions(sales: Sale[], settings: CommissionSettings = DEFAULT_COMMISSION_SETTINGS) {
     const perDay = new Map<string, number>();
     const key = (sale: Sale) => `${sale.staffName}_${sale.date}`;
     for (const sale of sales) if (!sale.noCommission) perDay.set(key(sale), (perDay.get(key(sale)) ?? 0) + sale.amount);
     return new Map(sales.map((sale) => {
         if (sale.noCommission) return [sale.id, 0];
         const total = perDay.get(key(sale)) ?? 0;
-        const bonus = total >= 1000000 ? 50000 * Math.floor(total / 1000000) : 0;
-        return [sale.id, sale.amount * 0.1 + (total ? bonus * (sale.amount / total) : 0)];
+        const bonus = calcDailyBonus(total, settings);
+        return [sale.id, sale.amount * settings.commissionRate + (total ? bonus * (sale.amount / total) : 0)];
     }));
 }
 
@@ -54,10 +55,10 @@ const localDay = (iso?: string) => {
 
 const norm = (value: string) => value.trim().toLowerCase();
 
-export function buildReport(days: AdDay[], allSales: Sale[], allLeads: Lead[], from: string, to: string) {
+export function buildReport(days: AdDay[], allSales: Sale[], allLeads: Lead[], from: string, to: string, settings: CommissionSettings = DEFAULT_COMMISSION_SETTINGS) {
     const inRange = (day: string) => day >= from && day <= to;
     const sales = allSales.filter((sale) => inRange(sale.date));
-    const commissions = saleCommissions(allSales);
+    const commissions = saleCommissions(allSales, settings);
     const leadsById = new Map(allLeads.map((lead) => [lead.id, lead]));
 
     const sources = new Map<string, Row>();

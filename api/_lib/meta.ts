@@ -17,7 +17,7 @@ const CHAT_ACTION = 'onsite_conversion.messaging_conversation_started_7d'
 export const connectionRef = () => firestore.doc('metaConnection/main')
 export const campaignNames = () => firestore.doc('metaConnection/campaigns')
 export const adsDaily = () => firestore.collection('adsDaily')
-const leadsCollection = () => firestore.collection(`artifacts/${process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}'}/public/data/leadsData`)
+const leadsCollection = () => firestore.collection(`artifacts/${process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara'}/public/data/leadsData`)
 
 export type AdCampaign = { id: string; name: string; spend: number; impressions: number; clicks: number; chats: number }
 export type Connection = {

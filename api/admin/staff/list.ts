@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { firestore, requireUser } from '../../_lib/clients.js'
 
-const APP_ID = process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}'
+const APP_ID = process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Gunakan GET.' })

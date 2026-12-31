@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Auth } from "firebase/auth";
 import { LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { buildReport, profit, roas, type AdDay, type Lead, type Row, type Sale } from "./adsReport";
+import { DEFAULT_COMMISSION_SETTINGS, type CommissionSettings } from "./commissionLedger";
 
 type Status = {
   connected: boolean; pageName?: string | null; pageError?: string | null; expiresAt?: string | null;
@@ -15,7 +16,17 @@ const monthStart = () => { const now = new Date(); return dayString(new Date(now
 const moneyOr = (value: number | null) => (value === null ? "-" : rupiah(value));
 const perUnit = (spend: number, count: number) => (spend && count ? spend / count : null);
 
-export default function AdsPerformance({ auth, sales, leads }: { auth: Auth; sales: Sale[]; leads: Lead[] }) {
+export default function AdsPerformance({
+  auth,
+  sales,
+  leads,
+  commissionSettings = DEFAULT_COMMISSION_SETTINGS,
+}: {
+  auth: Auth;
+  sales: Sale[];
+  leads: Lead[];
+  commissionSettings?: CommissionSettings;
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [days, setDays] = useState<AdDay[]>([]);
   const [from, setFrom] = useState(monthStart());
@@ -90,7 +101,7 @@ export default function AdsPerformance({ auth, sales, leads }: { auth: Auth; sal
     }
   }
 
-  const report = useMemo(() => buildReport(days, sales, leads, from, to), [days, sales, leads, from, to]);
+  const report = useMemo(() => buildReport(days, sales, leads, from, to, commissionSettings), [days, sales, leads, from, to, commissionSettings]);
   const total = report.sources.reduce<Row>((sum, row) => ({
     ...sum,
     spend: sum.spend + row.spend, chats: sum.chats + row.chats, leads: sum.leads + row.leads, closings: sum.closings + row.closings,
@@ -122,7 +133,7 @@ export default function AdsPerformance({ auth, sales, leads }: { auth: Auth; sal
       {status && (!status.connected || status.needsReconnect) && <div className="rounded-xl border bg-white p-5">
         <p className="font-bold text-gray-800">{status.needsReconnect ? "Sambungan Meta perlu diperbarui" : "Hubungkan akun Meta"}</p>
         <p className="mt-1 text-sm text-gray-500">Login Facebook sekali, lalu pilih akun iklan dan Halaman Anda. Akses hanya untuk membaca data iklan dan prospek.</p>
-        <button onClick={() => void connect()} className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white">
+        <button onClick={() => void connect()} className="mt-3 rounded-lg bg-sky-600 hover:bg-sky-700 px-4 py-2 text-sm font-bold text-white transition">
           {status.needsReconnect ? "Hubungkan ulang" : "Hubungkan Meta"}
         </button>
       </div>}
@@ -133,7 +144,7 @@ export default function AdsPerformance({ auth, sales, leads }: { auth: Auth; sal
 
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {presets.map(([label, start, end]) => <button key={label} onClick={() => { setFrom(start); setTo(end); }}
-            className={`rounded-full px-3 py-1.5 font-semibold ${from === start && to === end ? "bg-blue-600 text-white" : "border bg-white text-gray-600"}`}>{label}</button>)}
+            className={`rounded-full px-3 py-1.5 font-semibold ${from === start && to === end ? "bg-sky-600 text-white" : "border bg-white text-slate-600 hover:border-sky-300"}`}>{label}</button>)}
           <input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="rounded-lg border bg-white px-2 py-1.5" />
           <span className="text-gray-400">sampai</span>
           <input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} className="rounded-lg border bg-white px-2 py-1.5" />

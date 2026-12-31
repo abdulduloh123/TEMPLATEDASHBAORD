@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Auth } from "firebase/auth";
 import { Activity, TriangleAlert } from "lucide-react";
-import { buildReport, roas, type AdDay, type Lead, type Row, type Sale } from "./adsReport";
+import { AD_COST_START, buildReport, roas, type AdDay, type Lead, type Row, type Sale } from "./adsReport";
+import { DEFAULT_COMMISSION_SETTINGS, type CommissionSettings } from "./commissionLedger";
 
 type Status = { connected: boolean; lastSyncAt?: string | null; needsReconnect?: boolean; lastError?: string | null };
 type Pixel = { id: string; name: string; last_fired_time?: string };
@@ -24,7 +25,21 @@ function Delta({ value, goodWhenUp = true }: { value: number | null; goodWhenUp?
 
 const sum = (rows: Row[], pick: (row: Row) => number) => rows.reduce((total, row) => total + pick(row), 0);
 
-export default function BusinessPulse({ auth, sales, leads, from, to }: { auth: Auth; sales: Sale[]; leads: Lead[]; from: string; to: string }) {
+export default function BusinessPulse({
+  auth,
+  sales,
+  leads,
+  from,
+  to,
+  commissionSettings = DEFAULT_COMMISSION_SETTINGS,
+}: {
+  auth: Auth;
+  sales: Sale[];
+  leads: Lead[];
+  from: string;
+  to: string;
+  commissionSettings?: CommissionSettings;
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [days, setDays] = useState<AdDay[]>([]);
   const [pixels, setPixels] = useState<Pixel[] | null>(null);
@@ -63,8 +78,8 @@ export default function BusinessPulse({ auth, sales, leads, from, to }: { auth: 
     return () => { alive = false; };
   }, [auth, prevFrom, to]);
 
-  const now = useMemo(() => buildReport(days.filter((day) => day.date >= from && day.date <= to), sales, leads, from, to), [days, sales, leads, from, to]);
-  const before = useMemo(() => buildReport(days.filter((day) => day.date >= prevFrom && day.date <= prevTo), sales, leads, prevFrom, prevTo), [days, sales, leads, prevFrom, prevTo]);
+  const now = useMemo(() => buildReport(days.filter((day) => day.date >= from && day.date <= to), sales, leads, from, to, commissionSettings), [days, sales, leads, from, to, commissionSettings]);
+  const before = useMemo(() => buildReport(days.filter((day) => day.date >= prevFrom && day.date <= prevTo), sales, leads, prevFrom, prevTo, commissionSettings), [days, sales, leads, prevFrom, prevTo, commissionSettings]);
 
   const meta = now.sources.find((row) => row.label === "Meta");
   const metaBefore = before.sources.find((row) => row.label === "Meta");
@@ -120,7 +135,7 @@ export default function BusinessPulse({ auth, sales, leads, from, to }: { auth: 
               const share = revenue ? (row.revenue / revenue) * 100 : 0;
               return <div key={row.label}>
                 <div className="flex justify-between gap-3 text-sm"><span className="text-gray-600">{row.label}</span><b className="text-gray-800">{rupiah(row.revenue)}</b></div>
-                <div className="mt-1 h-1.5 rounded bg-gray-100"><div className="h-1.5 rounded bg-blue-600" style={{ width: `${share}%` }} /></div>
+                <div className="mt-1 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-sky-600" style={{ width: `${share}%` }} /></div>
               </div>;
             })}
             {!revenue && <p className="text-sm text-gray-400">Belum ada penjualan pada periode ini.</p>}
@@ -142,7 +157,7 @@ export default function BusinessPulse({ auth, sales, leads, from, to }: { auth: 
         </div>
       </div>
 
-      <p className="text-xs text-gray-500">Mulai 1 November 2026 biaya Meta otomatis masuk Total Pengeluaran sebagai Iklan Meta, jadi tidak perlu dicatat manual lagi.</p>
+      <p className="text-xs text-slate-500">Mulai {AD_COST_START} biaya Meta otomatis masuk Total Pengeluaran sebagai Iklan Meta, jadi tidak perlu dicatat manual lagi.</p>
     </section>
   );
 }

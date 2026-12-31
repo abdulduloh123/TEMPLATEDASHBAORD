@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { firestore, requireUser } from '../../_lib/clients.js'
 
 const scrypt = promisify(scryptCallback)
-const APP_ID = process.env.FIREBASE_PROJECT_ID || '{{FIREBASE_PROJECT_ID}}'
+const APP_ID = process.env.FIREBASE_PROJECT_ID || 'guruhebat-nusantara'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Gunakan POST.' })

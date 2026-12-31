@@ -1,51 +1,52 @@
 {
   "brand": {
-    "name": "{{BRAND_NAME}}",
-    "shortName": "{{BRAND_SHORT_NAME}}",
-    "tagline": "{{BRAND_TAGLINE}}",
-    "niche": "{{BRAND_NICHE}}",
-    "toneOfVoice": "{{BRAND_TONE_OF_VOICE}}",
-    "domain": "{{BRAND_DOMAIN}}",
-    "crmSourceName": "{{CRM_SOURCE_NAME}}",
-    "sessionStorageKey": "{{SESSION_STORAGE_KEY}}",
+    "name": "GuruHebat Nusantara",
+    "shortName": "GHN",
+    "tagline": "Dashboard Sales, Komisi & Marketing Produk Digital Edukasi",
+    "niche": "Produk Digital / Kursus / Template / E-book Edukasi",
+    "toneOfVoice": "Santai-Profesional & Ramah",
+    "domain": "dashboard.guruhebatnusantara.com",
+    "crmSourceName": "GuruHebatCRM",
+    "sessionStorageKey": "guruhebat_nusantara_session",
     "faviconUrl": "/favicon.svg"
   },
   "theme": {
-    "primaryColor": "{{PRIMARY_COLOR}}",
-    "accentColor": "{{ACCENT_COLOR}}",
-    "fontFamily": "{{FONT_FAMILY}}",
-    "googleFontUrl": "{{GOOGLE_FONT_URL}}"
+    "primaryColor": "#0284c7",
+    "accentColor": "#b45309",
+    "fontFamily": "Plus Jakarta Sans",
+    "googleFontUrl": "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
   },
   "contact": {
-    "adminEmail": "{{ADMIN_EMAIL}}",
+    "adminEmail": "ejafer19@gmail.com",
     "whatsappNumbers": [
-      "{{WHATSAPP_NUMBER_1}}"
+      "6280000000000"
     ],
-    "defaultWaMessage": "{{DEFAULT_WA_MESSAGE}}",
-    "leadFollowUpTemplate": "{{LEAD_FOLLOWUP_TEMPLATE}}"
+    "defaultWaMessage": "Halo Admin GuruHebat Nusantara, saya tertarik dengan produk digital / kursus yang tersedia.",
+    "leadFollowUpTemplate": "Halo Bpk/Ibu {nama}, terima kasih sudah menghubungi GuruHebat Nusantara. Ada produk digital, kursus, atau template edukasi yang sedang dibutuhkan saat ini?"
   },
   "invoice": {
-    "headerTitle": "{{INVOICE_HEADER_TITLE}}",
-    "subtitle": "{{INVOICE_SUBTITLE}}",
-    "prefix": "{{INVOICE_PREFIX}}",
-    "customerLabel": "{{CUSTOMER_LABEL}}",
-    "productFormatLabel": "{{PRODUCT_FORMAT_LABEL}}"
+    "headerTitle": "INVOICE PEMBAYARAN",
+    "subtitle": "BUKTI PEMBAYARAN RESMI — GURUHEBAT NUSANTARA",
+    "prefix": "GHN",
+    "customerLabel": "Nama Pembeli / Instansi",
+    "productFormatLabel": "Produk Digital / Kursus / Template"
   },
   "catalog": {
-    "categoryLabel": "{{CATEGORY_LABEL}}",
-    "itemNameLabel": "{{ITEM_NAME_LABEL}}",
-    "customerPlaceholder": "{{CUSTOMER_PLACEHOLDER}}",
-    "notesPlaceholder": "{{NOTES_PLACEHOLDER}}",
+    "categoryLabel": "Kategori Produk",
+    "itemNameLabel": "Nama Produk / Kursus / Modul",
+    "customerPlaceholder": "Contoh: Bpk/Ibu Budi Santoso / SDN 01",
+    "notesPlaceholder": "Contoh: Transfer BCA, link akses dikirim via WA",
     "categories": [
-      "{{CATEGORY_1}}",
-      "{{CATEGORY_2}}",
-      "{{CATEGORY_3}}",
+      "Produk Digital",
+      "Kursus Online",
+      "Template & E-book",
       "Umum/Custom"
     ],
     "salesItemGroups": [
-      "{{ITEM_GROUP_1}}",
-      "{{ITEM_GROUP_2}}",
-      "{{ITEM_GROUP_3}}",
+      "Perangkat & Modul SD",
+      "Perangkat & Modul SMP",
+      "Perangkat & Modul SMA",
+      "Paket Lengkap",
       "Kustom / Lainnya"
     ],
     "defaultPrices": {
@@ -58,11 +59,11 @@
   "businessLogic": {
     "currency": "IDR",
     "locale": "id-ID",
-    "commissionStartDate": "{{COMMISSION_START_DATE}}",
+    "commissionStartDate": "2026-01-01",
     "commissionRate": 0.1,
     "dailyBonusThreshold": 1000000,
     "dailyBonusAmount": 50000,
-    "adCostStartDate": "{{AD_COST_START_DATE}}",
+    "adCostStartDate": "2026-01-01",
     "adCostCategory": "Iklan Meta",
     "saleSources": [
       "Meta",
@@ -74,11 +75,11 @@
     ]
   },
   "driveSamples": {
-    "explorerTitle": "{{DRIVE_EXPLORER_TITLE}}",
+    "explorerTitle": "Arsip Sampel GuruHebat Nusantara",
     "searchExamples": [
-      "{{SAMPLE_SEARCH_EXAMPLE_1}}",
-      "{{SAMPLE_SEARCH_EXAMPLE_2}}",
-      "{{SAMPLE_SEARCH_EXAMPLE_3}}"
+      "modul ajar",
+      "template presentasi",
+      "e-book kurikulum"
     ]
   }
 }
