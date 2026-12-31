@@ -63,7 +63,7 @@
     "commissionRate": 0.1,
     "dailyBonusThreshold": 1000000,
     "dailyBonusAmount": 50000,
-    "adCostStartDate": "2026-01-01",
+    "adCostStartDate": "2027-01-01",
     "adCostCategory": "Iklan Meta",
     "saleSources": [
       "Meta",
