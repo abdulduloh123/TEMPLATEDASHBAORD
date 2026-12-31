@@ -15,7 +15,8 @@ import { brandConfig } from './lib/brandConfig';
 import { SALE_SOURCES, AD_COST_CATEGORY } from './features/marketing/adsReport';
 import { useAdExpenses } from './features/marketing/useAdExpenses';
 import CommissionBalance, { LedgerList } from './features/marketing/CommissionBalance';
-import { downloadCsv, addMonthsIso } from './lib/csv';
+import { addMonthsIso } from './lib/csv';
+import { exportCorporateFinancialCsv, printCorporateFinancialPdf } from './lib/financialReport';
 import {
     calcDailyBonusFromDay,
     calcDailyMultipliers,
@@ -1348,18 +1349,18 @@ function SalesTable({
     }, [searchQuery, filterStaff, monthFilter, subTab, cashFlowPeriod]);
 
     const filteredSales = data.filter(sale => {
-        const matchSearch = sale.customer.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchSearch = (sale.customer || '').toLowerCase().includes(searchQuery.toLowerCase());
         const matchStaff = filterStaff ? sale.staffName === filterStaff : true;
-        const matchMonth = monthFilter ? sale.date.startsWith(monthFilter) : true;
+        const matchMonth = monthFilter ? (sale.date || '').startsWith(monthFilter) : true;
         return matchSearch && matchStaff && matchMonth;
-    }).sort((a, b) => new Date(b.date) - new Date(a.date));
+    }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     const totalPages = Math.ceil(filteredSales.length / itemsPerPage);
     const paginatedSales = filteredSales.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
     // Sales filters
     const [editingId, setEditingId] = useState(null);
-    const [editForm, setEditForm] = useState({ date: '', customer: '', product: '', notes: '', amount: 0 });
+    const [editForm, setEditForm] = useState({ date: '', customer: '', product: '', mapelCount: 1, notes: '', amount: 0 });
 
     // Expenses filters
     const [expenseCategoryFilter, setExpenseCategoryFilter] = useState('');
@@ -1379,10 +1380,12 @@ function SalesTable({
     const handleAddExpenseSubmit = (e) => {
         e.preventDefault();
         if (!addExpense) return;
+        const amountNum = Number(newExpenseForm.amount);
+        if (!Number.isFinite(amountNum) || amountNum <= 0) return;
         addExpense({
             date: newExpenseForm.date,
             category: newExpenseForm.category,
-            amount: Number(newExpenseForm.amount),
+            amount: amountNum,
             notes: newExpenseForm.notes
         }, Number(repeatMonths) || 0);
         setRepeatMonths('0');
@@ -1406,9 +1409,11 @@ function SalesTable({
 
     const saveEditExpense = async (id) => {
         if (!updateExpense) return;
+        const amountNum = Number(editExpenseForm.amount);
+        if (!Number.isFinite(amountNum) || amountNum <= 0) return;
         await updateExpense(id, {
             ...editExpenseForm,
-            amount: Number(editExpenseForm.amount)
+            amount: amountNum
         });
         setEditingExpenseId(null);
     };
@@ -1417,11 +1422,14 @@ function SalesTable({
     // Expenses Filtering
     // Meta spend rows are automatic: shown here for completeness, but they cannot be edited or deleted.
     const isAutoExpense = (exp) => String(exp.id).startsWith('meta_');
-    const filteredExpenses = [...expensesData, ...adExpenses].sort((a, b) => b.date.localeCompare(a.date)).filter(exp => {
-        const matchCategory = expenseCategoryFilter ? exp.category === expenseCategoryFilter : true;
-        const matchSearch = expenseSearchQuery ? (exp.notes || '').toLowerCase().includes(expenseSearchQuery.toLowerCase()) : true;
-        return matchCategory && matchSearch;
-    });
+    const filteredExpenses = [...expensesData, ...adExpenses]
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .filter(exp => {
+            const matchCategory = expenseCategoryFilter ? exp.category === expenseCategoryFilter : true;
+            const matchSearch = expenseSearchQuery ? (exp.notes || '').toLowerCase().includes(expenseSearchQuery.toLowerCase()) : true;
+            const matchMonth = monthFilter ? (exp.date || '').startsWith(monthFilter) : true;
+            return matchCategory && matchSearch && matchMonth;
+        });
 
     const getCommissionExpensesForDate = (dateString) => {
         const salesOnDay = data.filter(s => s.date === dateString && !s.noCommission);
@@ -1460,58 +1468,79 @@ function SalesTable({
 
     // The expense list below stays manual-only, so automatic rows cannot be edited or deleted there.
     const cashExpenses = [...expensesData, ...adExpenses];
+    const scopedSalesForCashFlow = monthFilter ? data.filter(s => (s.date || '').startsWith(monthFilter)) : data;
+    const scopedExpensesForCashFlow = monthFilter ? cashExpenses.filter(e => (e.date || '').startsWith(monthFilter)) : cashExpenses;
 
     const allActiveDates = Array.from(new Set([
-        ...data.map(s => s.date),
-        ...cashExpenses.map(e => e.date)
-    ])).sort((a, b) => new Date(b) - new Date(a));
+        ...scopedSalesForCashFlow.map(s => s.date).filter(Boolean),
+        ...scopedExpensesForCashFlow.map(e => e.date).filter(Boolean)
+    ])).sort((a, b) => b.localeCompare(a));
 
     const dailyCashFlow = allActiveDates.map(date => {
-        const revenue = data.filter(s => s.date === date).reduce((acc, curr) => acc + curr.amount, 0);
-        const opExpenses = cashExpenses.filter(e => e.date === date).reduce((acc, curr) => acc + curr.amount, 0);
+        const revenue = scopedSalesForCashFlow.filter(s => s.date === date).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+        const opExpenses = scopedExpensesForCashFlow.filter(e => e.date === date).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
         const commissionExpenses = getCommissionExpensesForDate(date);
         const totalExp = opExpenses + commissionExpenses;
         const profit = revenue - totalExp;
-        return { date, revenue, expenses: totalExp, profit };
+        return { key: date, date, label: date, revenue, opExpenses, commissionExpenses, expenses: totalExp, profit };
     });
 
     const allActiveMonths = Array.from(new Set([
-        ...data.map(s => s.date.slice(0, 7)),
-        ...cashExpenses.map(e => e.date.slice(0, 7))
-    ])).sort((a, b) => new Date(b + '-02') - new Date(a + '-02'));
+        ...scopedSalesForCashFlow.map(s => (s.date || '').slice(0, 7)).filter(Boolean),
+        ...scopedExpensesForCashFlow.map(e => (e.date || '').slice(0, 7)).filter(Boolean)
+    ])).sort((a, b) => b.localeCompare(a));
 
     const monthlyCashFlow = allActiveMonths.map(month => {
-        const revenue = data.filter(s => s.date.startsWith(month)).reduce((acc, curr) => acc + curr.amount, 0);
-        const opExpenses = cashExpenses.filter(e => e.date.startsWith(month)).reduce((acc, curr) => acc + curr.amount, 0);
+        const revenue = scopedSalesForCashFlow.filter(s => (s.date || '').startsWith(month)).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+        const opExpenses = scopedExpensesForCashFlow.filter(e => (e.date || '').startsWith(month)).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
         const commissionExpenses = getCommissionExpensesForMonth(month);
         const totalExp = opExpenses + commissionExpenses;
         const profit = revenue - totalExp;
 
         const [year, m] = month.split('-');
         const monthName = new Date(year, parseInt(m) - 1).toLocaleString('id-ID', { month: 'long' });
-        return { month, label: `${monthName} ${year}`, revenue, expenses: totalExp, profit };
+        return { key: month, month, label: `${monthName} ${year}`, revenue, opExpenses, commissionExpenses, expenses: totalExp, profit };
+    });
+
+    const activeCashFlowRows = cashFlowPeriod === 'monthly' ? monthlyCashFlow : dailyCashFlow;
+
+    const buildFinancialReportPayload = () => ({
+        subTab,
+        cashFlowPeriod,
+        monthFilter,
+        staffFilter: filterStaff,
+        expenseCategoryFilter,
+        sales: filteredSales,
+        expenses: filteredExpenses,
+        cashFlowRows: activeCashFlowRows,
+        commissionSettings,
     });
 
     const exportCurrentTab = () => {
-        if (subTab === 'sales') {
-            downloadCsv('pemasukan.csv', [['Tanggal', 'Staff', 'Kustomer', 'Produk', 'Nominal', 'Sumber', 'Kampanye', 'Tanpa komisi', 'Catatan'],
-                ...filteredSales.map(s => [s.date, s.staffName, s.customer, s.product, s.amount, s.source, s.campaign, s.noCommission ? 'Ya' : '', s.notes])]);
-        } else if (subTab === 'expenses') {
-            downloadCsv('pengeluaran.csv', [['Tanggal', 'Kategori', 'Keterangan', 'Nominal'],
-                ...filteredExpenses.map(e => [e.date, e.category, e.notes, e.amount])]);
-        } else {
-            const rows = cashFlowPeriod === 'monthly' ? monthlyCashFlow.map(r => [r.label, r.revenue, r.expenses, r.profit]) : dailyCashFlow.map(r => [r.date, r.revenue, r.expenses, r.profit]);
-            downloadCsv(cashFlowPeriod === 'monthly' ? 'arus-kas-bulanan.csv' : 'arus-kas-harian.csv', [[cashFlowPeriod === 'monthly' ? 'Bulan' : 'Tanggal', 'Pemasukan', 'Pengeluaran', 'Laba'], ...rows]);
-        }
+        exportCorporateFinancialCsv(buildFinancialReportPayload());
+    };
+
+    const printCorporatePdf = () => {
+        printCorporateFinancialPdf(buildFinancialReportPayload());
     };
 
     const startEdit = (sale) => {
         setEditingId(sale.id);
-        setEditForm({ date: sale.date, customer: sale.customer, product: sale.product, notes: sale.notes || '', amount: sale.amount });
+        setEditForm({
+            date: sale.date,
+            customer: sale.customer,
+            product: sale.product,
+            mapelCount: getSaleMapelCount(sale),
+            notes: sale.notes || '',
+            amount: sale.amount
+        });
     };
 
     const saveEdit = async (id) => {
-        await updateSale(id, { ...editForm, amount: Number(editForm.amount) });
+        const amountNum = Number(editForm.amount);
+        if (!Number.isFinite(amountNum) || amountNum < 0) return;
+        const parsedMapels = Math.max(1, Math.round(Number(editForm.mapelCount) || getSaleMapelCount({ product: editForm.product })));
+        await updateSale(id, { ...editForm, amount: amountNum, mapelCount: parsedMapels });
         setEditingId(null);
     };
 
@@ -1585,9 +1614,26 @@ function SalesTable({
                     <p className="text-gray-500 text-sm mt-1">Kelola dan pantau seluruh arus keuangan masuk & keluar secara transparan.</p>
                 </div>
 
-                {isAdmin && <div className="flex gap-2 print:hidden">
-                    <button onClick={exportCurrentTab} className="text-xs font-bold py-2 px-3 rounded-lg border bg-white text-blue-900 hover:bg-blue-50">Ekspor CSV</button>
-                    <button onClick={() => window.print()} className="text-xs font-bold py-2 px-3 rounded-lg border bg-white text-blue-900 hover:bg-blue-50">Cetak / PDF</button>
+                {isAdmin && <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                        <span className="text-[11px] font-bold text-slate-500">Periode:</span>
+                        <input
+                            type="month"
+                            value={monthFilter}
+                            onChange={(e) => setMonthFilter(e.target.value)}
+                            className="text-xs font-semibold text-slate-800 bg-transparent focus:outline-none"
+                            title="Filter laporan per bulan (kosongkan untuk semua periode)"
+                        />
+                        {monthFilter && (
+                            <button type="button" onClick={() => setMonthFilter('')} className="text-[10px] font-bold text-rose-600 hover:underline px-1">Reset</button>
+                        )}
+                    </div>
+                    <button onClick={exportCurrentTab} className="inline-flex items-center gap-1.5 text-xs font-bold py-2 px-3.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 transition">
+                        <Download size={14} /> Ekspor CSV Corporate
+                    </button>
+                    <button onClick={printCorporatePdf} className="inline-flex items-center gap-1.5 text-xs font-bold py-2 px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white shadow-xs transition">
+                        <FileText size={14} /> Cetak / PDF Corporate
+                    </button>
                 </div>}
                 <div className="bg-gray-150 p-1.5 rounded-xl flex flex-wrap gap-1 w-full xl:w-auto shadow-inner print:hidden">
                     <button
@@ -1623,43 +1669,47 @@ function SalesTable({
                                 Harian
                             </button>
                             <button
-                                onClick={() => setChartPeriod('monthly')}
-                                className={`text-xs font-semibold py-1.5 px-3 rounded-lg transition-all ${cashFlowPeriod === 'monthly' ? 'bg-white text-gray-855 shadow-sm' : 'text-gray-500'}`}
+                                onClick={() => setCashFlowPeriod('monthly')}
+                                className={`text-xs font-semibold py-1.5 px-3 rounded-lg transition-all ${cashFlowPeriod === 'monthly' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
                             >
                                 Bulanan
                             </button>
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl shadow-sm border overflow-hidden">
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
 
                         <div className="overflow-x-auto hidden md:block">
-                            <table className="w-full text-left text-sm text-gray-600">
-                                <thead className="bg-gray-50 border-b">
+                            <table className="w-full text-left text-sm text-slate-600">
+                                <thead className="bg-sky-50 text-sky-950 border-b border-sky-100">
                                     <tr>
-                                        <th className="px-6 py-3.5 font-bold text-gray-700">Waktu</th>
-                                        <th className="px-6 py-3.5 font-bold text-gray-700 text-right">Pemasukan (Omzet)</th>
-                                        <th className="px-6 py-3.5 font-bold text-gray-700 text-right">Pengeluaran (Total)</th>
-                                        <th className="px-6 py-3.5 font-bold text-gray-700 text-right">Laba Bersih</th>
-                                        <th className="px-6 py-3.5 font-bold text-gray-700 text-center">Status</th>
+                                        <th className="px-5 py-3.5 font-bold">Waktu</th>
+                                        <th className="px-5 py-3.5 font-bold text-right">Pemasukan</th>
+                                        <th className="px-5 py-3.5 font-bold text-right">Operasional &amp; Iklan</th>
+                                        <th className="px-5 py-3.5 font-bold text-right">Komisi &amp; Bonus</th>
+                                        <th className="px-5 py-3.5 font-bold text-right">Total Keluar</th>
+                                        <th className="px-5 py-3.5 font-bold text-right">Laba Bersih</th>
+                                        <th className="px-5 py-3.5 font-bold text-center">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {(cashFlowPeriod === 'daily' ? dailyCashFlow : monthlyCashFlow).length === 0 ? (
+                                    {activeCashFlowRows.length === 0 ? (
                                         <tr>
-                                            <td colSpan={5} className="text-center py-8 text-gray-400">Belum ada data kas keuangan.</td>
+                                            <td colSpan={7} className="text-center py-8 text-slate-400">Belum ada data kas keuangan.</td>
                                         </tr>
                                     ) : (
-                                        (cashFlowPeriod === 'daily' ? dailyCashFlow : monthlyCashFlow).map((cf, idx) => (
-                                            <tr key={idx} className="border-b hover:bg-gray-50/50">
-                                                <td className="px-6 py-4 font-bold text-gray-800">{cashFlowPeriod === 'daily' ? cf.date : cf.label}</td>
-                                                <td className="px-6 py-4 text-right font-semibold text-blue-600">Rp {cf.revenue.toLocaleString('id-ID')}</td>
-                                                <td className="px-6 py-4 text-right font-semibold text-rose-500">Rp {cf.expenses.toLocaleString('id-ID')}</td>
-                                                <td className={`px-6 py-4 text-right font-extrabold ${cf.profit >= 0 ? 'text-green-600' : 'text-rose-600'}`}>
-                                                    Rp {cf.profit.toLocaleString('id-ID')}
+                                        activeCashFlowRows.map((cf, idx) => (
+                                            <tr key={idx} className="border-b border-slate-100 hover:bg-slate-50/60">
+                                                <td className="px-5 py-3.5 font-bold text-slate-900">{cf.label}</td>
+                                                <td className="px-5 py-3.5 text-right font-semibold text-sky-700">Rp {Math.round(cf.revenue).toLocaleString('id-ID')}</td>
+                                                <td className="px-5 py-3.5 text-right font-medium text-slate-700">Rp {Math.round(cf.opExpenses).toLocaleString('id-ID')}</td>
+                                                <td className="px-5 py-3.5 text-right font-semibold text-amber-700">Rp {Math.round(cf.commissionExpenses).toLocaleString('id-ID')}</td>
+                                                <td className="px-5 py-3.5 text-right font-semibold text-rose-600">Rp {Math.round(cf.expenses).toLocaleString('id-ID')}</td>
+                                                <td className={`px-5 py-3.5 text-right font-extrabold ${cf.profit >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    Rp {Math.round(cf.profit).toLocaleString('id-ID')}
                                                 </td>
-                                                <td className="px-6 py-4 text-center">
-                                                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${cf.profit >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                                                <td className="px-5 py-3.5 text-center">
+                                                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${cf.profit >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
                                                         {cf.profit >= 0 ? 'Untung' : 'Rugi'}
                                                     </span>
                                                 </td>
@@ -1756,7 +1806,13 @@ function SalesTable({
                                                         <td className="px-6 py-3"><input type="date" value={editForm.date} onChange={e => setEditForm({ ...editForm, date: e.target.value })} className="border px-2 py-1 rounded w-full text-sm bg-white" /></td>
                                                         <td className="px-6 py-3 text-sm font-bold text-gray-800">{sale.staffName}</td>
                                                         <td className="px-6 py-3"><input type="text" value={editForm.customer} onChange={e => setEditForm({ ...editForm, customer: e.target.value })} className="border px-2 py-1 rounded w-full text-sm bg-white text-gray-800" /></td>
-                                                        <td className="px-6 py-3"><input type="text" value={editForm.product} onChange={e => setEditForm({ ...editForm, product: e.target.value })} className="border px-2 py-1 rounded w-full text-sm bg-white text-gray-800" /></td>
+                                                        <td className="px-6 py-3">
+                                                            <input type="text" value={editForm.product} onChange={e => setEditForm({ ...editForm, product: e.target.value })} className="border px-2 py-1 rounded w-full text-sm bg-white text-gray-800" />
+                                                            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                                                                <span>Jml Mapel:</span>
+                                                                <input type="number" min="1" value={editForm.mapelCount} onChange={e => setEditForm({ ...editForm, mapelCount: e.target.value })} className="border px-1.5 py-0.5 rounded w-16 text-xs bg-white text-slate-900 font-bold" />
+                                                            </div>
+                                                        </td>
                                                         <td className="px-6 py-3"><input type="number" value={editForm.amount} onChange={e => setEditForm({ ...editForm, amount: e.target.value })} className="border px-2 py-1 rounded w-full text-sm text-right font-bold bg-white text-gray-800" /></td>
                                                         <td className="px-6 py-3 text-center space-x-2 whitespace-nowrap">
                                                             <button onClick={() => saveEdit(sale.id)} className="bg-blue-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs hover:bg-blue-700 transition">Simpan</button>
@@ -1895,10 +1951,11 @@ function SalesTable({
                                     <input
                                         required
                                         type="number"
+                                        min="1"
                                         placeholder="Contoh: 200000"
                                         value={newExpenseForm.amount}
                                         onChange={e => setNewExpenseForm({ ...newExpenseForm, amount: e.target.value })}
-                                        className="w-full border px-3 py-2 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-800"
+                                        className="w-full border px-3 py-2 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500 focus:outline-none text-gray-800"
                                     />
                                 </div>
                                 <div className="space-y-1">
