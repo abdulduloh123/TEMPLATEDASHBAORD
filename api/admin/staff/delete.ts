@@ -10,15 +10,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!id || id.length > 150) return res.status(400).json({ error: 'ID akun tidak valid.' })
 
   try {
+    const usersCol = firestore.collection(`artifacts/${APP_ID}/public/data/usersData`)
+    const target = await usersCol.doc(id).get()
+    if (target.exists && target.data()?.role === 'admin') {
+      const admins = await usersCol.where('role', '==', 'admin').get()
+      if (admins.size <= 1) {
+        return res.status(400).json({ error: 'Tidak bisa menghapus satu-satunya akun Admin yang tersisa.' })
+      }
+    }
+
     const batch = firestore.batch()
-    batch.delete(firestore.collection(`artifacts/${APP_ID}/public/data/usersData`).doc(id))
+    batch.delete(usersCol.doc(id))
     batch.delete(firestore.collection('internalAuth').doc(id))
     await batch.commit()
     return res.json({ ok: true })
   } catch (error) {
     const value = error as { code?: unknown; message?: unknown }
     console.error('Staff account deletion failed:', { code: value?.code, message: value?.message })
-    return res.status(500).json({ error: 'Gagal menghapus akun staff.' })
+    return res.status(500).json({ error: 'Gagal menghapus akun.' })
   }
 }
-

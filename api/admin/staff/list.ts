@@ -12,14 +12,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const users = snapshot.docs
       .map((entry) => {
         const data = entry.data()
-        return { id: entry.id, name: data.name ?? '', username: data.username ?? '', role: data.role ?? 'staff' }
+        return {
+          id: entry.id,
+          name: data.name ?? '',
+          username: data.username ?? '',
+          role: data.role === 'admin' ? 'admin' : 'staff',
+        }
       })
-      .filter((user) => user.role === 'staff')
+      .sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'admin' ? -1 : 1))
     return res.json({ users })
   } catch (error) {
     const value = error as { code?: unknown; message?: unknown }
     console.error('Staff list read failed:', { code: value?.code, message: value?.message })
-    return res.status(500).json({ error: 'Gagal memuat daftar staff.' })
+    return res.status(500).json({ error: 'Gagal memuat daftar akun.' })
   }
 }
-

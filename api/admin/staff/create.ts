@@ -14,6 +14,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const username = typeof body.username === 'string' ? body.username.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
+  const role = body.role === 'admin' ? 'admin' : 'staff'
   if (!name || !username || !password || name.length > 120 || username.length > 128 || password.length < 8 || password.length > 256) {
     return res.status(400).json({ error: 'Isi nama, username, dan password minimal 8 karakter.' })
   }
@@ -27,16 +28,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const salt = randomBytes(16).toString('hex')
     const hash = await scrypt(password, salt, 64) as Buffer
     const batch = firestore.batch()
-    batch.set(userRef, { name, username, role: 'staff' })
+    batch.set(userRef, { name, username, role })
     batch.set(firestore.collection('internalAuth').doc(userRef.id), {
       name,
       username,
-      role: 'staff',
+      role,
       salt,
       passwordHash: hash.toString('hex'),
     })
     await batch.commit()
-    return res.status(201).json({ ok: true, user: { id: userRef.id, name, username, role: 'staff' } })
+    return res.status(201).json({ ok: true, user: { id: userRef.id, name, username, role } })
   } catch (error) {
     const value = error as { code?: unknown; message?: unknown }
     console.error('Staff account creation failed:', { code: value?.code, message: value?.message })

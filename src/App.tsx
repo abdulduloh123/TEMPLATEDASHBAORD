@@ -16,7 +16,16 @@ import { SALE_SOURCES, AD_COST_CATEGORY } from './features/marketing/adsReport';
 import { useAdExpenses } from './features/marketing/useAdExpenses';
 import CommissionBalance, { LedgerList } from './features/marketing/CommissionBalance';
 import { downloadCsv, addMonthsIso } from './lib/csv';
-import { calcDailyBonus, resolveCommissionSettings, staffLedger } from './features/marketing/commissionLedger';
+import {
+    calcDailyBonusFromDay,
+    calcDailyMultipliers,
+    calcSaleBaseCommission,
+    formatBonusRuleLabel,
+    formatCommissionRuleLabel,
+    getSaleMapelCount,
+    resolveCommissionSettings,
+    staffLedger
+} from './features/marketing/commissionLedger';
 import AdminAuthGate from './features/marketing/AdminAuthGate';
 
 // Dasbor berat dimuat hanya saat dibuka.
@@ -287,8 +296,26 @@ useEffect(() => {
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.error || 'Gagal membuat akun staff.');
             if (result.user) setUsersData((current) => [...current, result.user]);
-            showAlert("Akun staff dibuat. Kata sandinya tersimpan aman.", "Sukses", "success");
-        } catch (error) { showAlert(error instanceof Error ? error.message : "Gagal menambah staff!", "Error", "error"); }
+            showAlert(`Akun ${result.user?.role === 'admin' ? 'Admin' : 'Staff'} dibuat. Kata sandinya tersimpan aman.`, "Sukses", "success");
+        } catch (error) { showAlert(error instanceof Error ? error.message : "Gagal menambah akun!", "Error", "error"); }
+    };
+
+    const changeStaffPassword = async (userId, newPassword) => {
+        try {
+            const token = await auth.currentUser?.getIdToken();
+            const response = await fetch('/api/admin/staff/password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token ?? ''}` },
+                body: JSON.stringify({ id: userId, newPassword }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || 'Gagal mengganti password akun.');
+            showAlert("Password akun berhasil diperbarui!", "Sukses", "success");
+            return true;
+        } catch (error) {
+            showAlert(error instanceof Error ? error.message : "Gagal mengganti password!", "Error", "error");
+            return false;
+        }
     };
 
     const deleteStaffUser = async (userId) => {
@@ -443,6 +470,7 @@ useEffect(() => {
                     deleteSale={deleteSale}
                     usersData={usersData}
                     addStaffUser={addStaffUser}
+                    changeStaffPassword={changeStaffPassword}
                     deleteStaffUser={deleteStaffUser}
                     catalogData={catalogData}
                     addProduct={addProduct}
@@ -598,7 +626,7 @@ function LoginPage({ setView, onLogin, authenticateInternalUser, writeActivityLo
 
 function Dashboard({
     user, onLogout, salesData, addSale, updateSale, deleteSale,
-    usersData, addStaffUser, deleteStaffUser, catalogData,
+    usersData, addStaffUser, changeStaffPassword, deleteStaffUser, catalogData,
     addProduct, updateProduct, deleteProduct, expensesData,
     addExpense, updateExpense, deleteExpense, previewsData,
     payoutsData, updatePreview, payStaffCommission, payCommissionBalance, showAlert, showConfirm, leadsData, appSettings, db, appId, writeActivityLog, unreadLeadsCount, metaCfg, metaLps
@@ -654,7 +682,7 @@ function Dashboard({
 
                             <div className="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider mb-1.5 mt-5 px-2.5">Produk, CRM & Iklan</div>
                             <SidebarBtn icon={<Package />} label="Katalog Produk" active={activeTab === 'manage_catalog'} onClick={() => { setActiveTab('manage_catalog'); setIsSidebarOpen(false); }} />
-                            <SidebarBtn icon={<Users />} label="Manajemen Staff" active={activeTab === 'manage_staff'} onClick={() => { setActiveTab('manage_staff'); setIsSidebarOpen(false); }} />
+                            <SidebarBtn icon={<Users />} label="Manajemen Akun" active={activeTab === 'manage_staff'} onClick={() => { setActiveTab('manage_staff'); setIsSidebarOpen(false); }} />
                             <SidebarBtn 
     icon={
         <div className="relative">
@@ -740,7 +768,7 @@ function Dashboard({
                     )}
                     {user.role === 'admin' && activeTab === 'leaderboard' && <Leaderboard salesData={salesData} />}
                                         {user.role === 'admin' && activeTab === 'manage_catalog' && <ManageCatalog catalogData={catalogData} addProduct={addProduct} updateProduct={updateProduct} deleteProduct={deleteProduct} showConfirm={showConfirm} db={db} appId={appId} writeActivityLog={writeActivityLog} showAlert={showAlert} />}
-                    {user.role === 'admin' && activeTab === 'manage_staff' && <ManageStaff usersData={usersData} addStaffUser={addStaffUser} deleteStaffUser={deleteStaffUser} showConfirm={showConfirm} />}
+                    {user.role === 'admin' && activeTab === 'manage_staff' && <ManageStaff usersData={usersData} currentUser={user} addStaffUser={addStaffUser} changeStaffPassword={changeStaffPassword} deleteStaffUser={deleteStaffUser} showConfirm={showConfirm} />}
                     {activeTab === 'manage_leads' && (
     <ManageLeadsMeta leadsData={leadsData} showAlert={showAlert} db={db} appId={appId} user={user} appSettings={appSettings} />
                     )}
@@ -869,14 +897,15 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
     let totalBonusCost = 0;
 
     filteredSales.filter(sale => !sale.noCommission).forEach(sale => {
-        totalCommissionCost += sale.amount * commissionSettings.commissionRate;
+        totalCommissionCost += calcSaleBaseCommission(sale, commissionSettings);
         const dayKey = `${sale.staffName}_${sale.date}`;
-        if (!staffDailySales[dayKey]) staffDailySales[dayKey] = 0;
-        staffDailySales[dayKey] += sale.amount;
+        if (!staffDailySales[dayKey]) staffDailySales[dayKey] = { amount: 0, mapels: 0 };
+        staffDailySales[dayKey].amount += sale.amount;
+        staffDailySales[dayKey].mapels += getSaleMapelCount(sale);
     });
 
-    Object.values(staffDailySales).forEach(dailyAmount => {
-        totalBonusCost += calcDailyBonus(dailyAmount, commissionSettings);
+    Object.values(staffDailySales).forEach(dayTotals => {
+        totalBonusCost += calcDailyBonusFromDay(dayTotals, commissionSettings);
     });
 
     const totalCommissionExpenses = totalCommissionCost + totalBonusCost;
@@ -904,12 +933,13 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
         let dayBonus = 0;
         const staffSalesOnDay = {};
         salesOnDay.forEach(sale => {
-            dayCommission += sale.amount * commissionSettings.commissionRate;
-            if (!staffSalesOnDay[sale.staffName]) staffSalesOnDay[sale.staffName] = 0;
-            staffSalesOnDay[sale.staffName] += sale.amount;
+            dayCommission += calcSaleBaseCommission(sale, commissionSettings);
+            if (!staffSalesOnDay[sale.staffName]) staffSalesOnDay[sale.staffName] = { amount: 0, mapels: 0 };
+            staffSalesOnDay[sale.staffName].amount += sale.amount;
+            staffSalesOnDay[sale.staffName].mapels += getSaleMapelCount(sale);
         });
-        Object.values(staffSalesOnDay).forEach(amt => {
-            dayBonus += calcDailyBonus(amt, commissionSettings);
+        Object.values(staffSalesOnDay).forEach(dayTotals => {
+            dayBonus += calcDailyBonusFromDay(dayTotals, commissionSettings);
         });
 
         const expenses = opExpenses + dayCommission + dayBonus;
@@ -943,13 +973,14 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
         let monthBonus = 0;
         const staffDailySalesInMonth = {};
         salesInMonth.forEach(sale => {
-            monthCommission += sale.amount * commissionSettings.commissionRate;
+            monthCommission += calcSaleBaseCommission(sale, commissionSettings);
             const dayKey = `${sale.staffName}_${sale.date}`;
-            if (!staffDailySalesInMonth[dayKey]) staffDailySalesInMonth[dayKey] = 0;
-            staffDailySalesInMonth[dayKey] += sale.amount;
+            if (!staffDailySalesInMonth[dayKey]) staffDailySalesInMonth[dayKey] = { amount: 0, mapels: 0 };
+            staffDailySalesInMonth[dayKey].amount += sale.amount;
+            staffDailySalesInMonth[dayKey].mapels += getSaleMapelCount(sale);
         });
-        Object.values(staffDailySalesInMonth).forEach(amt => {
-            monthBonus += calcDailyBonus(amt, commissionSettings);
+        Object.values(staffDailySalesInMonth).forEach(dayTotals => {
+            monthBonus += calcDailyBonusFromDay(dayTotals, commissionSettings);
         });
 
         const expenses = opExpenses + monthCommission + monthBonus;
@@ -1398,12 +1429,13 @@ function SalesTable({
         let dayBonus = 0;
         const staffSales = {};
         salesOnDay.forEach(sale => {
-            commission += sale.amount * commissionSettings.commissionRate;
-            if (!staffSales[sale.staffName]) staffSales[sale.staffName] = 0;
-            staffSales[sale.staffName] += sale.amount;
+            commission += calcSaleBaseCommission(sale, commissionSettings);
+            if (!staffSales[sale.staffName]) staffSales[sale.staffName] = { amount: 0, mapels: 0 };
+            staffSales[sale.staffName].amount += sale.amount;
+            staffSales[sale.staffName].mapels += getSaleMapelCount(sale);
         });
-        Object.values(staffSales).forEach(amt => {
-            dayBonus += calcDailyBonus(amt, commissionSettings);
+        Object.values(staffSales).forEach(dayTotals => {
+            dayBonus += calcDailyBonusFromDay(dayTotals, commissionSettings);
         });
         return commission + dayBonus;
     };
@@ -1414,13 +1446,14 @@ function SalesTable({
         let monthBonus = 0;
         const staffDailySales = {};
         salesInMonth.forEach(sale => {
-            commission += sale.amount * commissionSettings.commissionRate;
+            commission += calcSaleBaseCommission(sale, commissionSettings);
             const dayKey = `${sale.staffName}_${sale.date}`;
-            if (!staffDailySales[dayKey]) staffDailySales[dayKey] = 0;
-            staffDailySales[dayKey] += sale.amount;
+            if (!staffDailySales[dayKey]) staffDailySales[dayKey] = { amount: 0, mapels: 0 };
+            staffDailySales[dayKey].amount += sale.amount;
+            staffDailySales[dayKey].mapels += getSaleMapelCount(sale);
         });
-        Object.values(staffDailySales).forEach(amt => {
-            monthBonus += calcDailyBonus(amt, commissionSettings);
+        Object.values(staffDailySales).forEach(dayTotals => {
+            monthBonus += calcDailyBonusFromDay(dayTotals, commissionSettings);
         });
         return commission + monthBonus;
     };
@@ -2343,10 +2376,8 @@ function Leaderboard({ salesData }) {
 }
 
 function CommissionReport({ salesData, payoutsData, usersData, payStaffCommission, payCommissionBalance, showAlert, showConfirm, commissionSettings = resolveCommissionSettings(null) }) {
-    const ratePercent = Number((commissionSettings.commissionRate * 100).toFixed(2));
-    const bonusThresholdLabel = commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0
-        ? `Kelipatan Rp ${commissionSettings.dailyBonusThreshold.toLocaleString('id-ID')}`
-        : 'Nonaktif';
+    const commissionRuleLabel = formatCommissionRuleLabel(commissionSettings);
+    const bonusThresholdLabel = formatBonusRuleLabel(commissionSettings);
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
     const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
@@ -2357,18 +2388,22 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
     const staffStats = {};
 
     filteredData.forEach(sale => {
-        if (!staffStats[sale.staffName]) staffStats[sale.staffName] = { total: 0, perDay: {} };
+        if (!staffStats[sale.staffName]) staffStats[sale.staffName] = { total: 0, mapels: 0, komisi: 0, perDay: {} };
+        const mCount = getSaleMapelCount(sale);
         staffStats[sale.staffName].total += sale.amount;
-        if (!staffStats[sale.staffName].perDay[sale.date]) staffStats[sale.staffName].perDay[sale.date] = 0;
-        staffStats[sale.staffName].perDay[sale.date] += sale.amount;
+        staffStats[sale.staffName].mapels += mCount;
+        staffStats[sale.staffName].komisi += calcSaleBaseCommission(sale, commissionSettings);
+        if (!staffStats[sale.staffName].perDay[sale.date]) staffStats[sale.staffName].perDay[sale.date] = { amount: 0, mapels: 0 };
+        staffStats[sale.staffName].perDay[sale.date].amount += sale.amount;
+        staffStats[sale.staffName].perDay[sale.date].mapels += mCount;
     });
 
     const reportData = Object.keys(staffStats).map(name => {
-        const komisi = staffStats[name].total * commissionSettings.commissionRate;
+        const komisi = staffStats[name].komisi;
         let bonus = 0, kelipatanTotal = 0;
-        Object.values(staffStats[name].perDay).forEach(omzet => {
-            if (commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0 && omzet >= commissionSettings.dailyBonusThreshold) {
-                const kelipatan = Math.floor(omzet / commissionSettings.dailyBonusThreshold);
+        Object.values(staffStats[name].perDay).forEach(dayTotals => {
+            const kelipatan = calcDailyMultipliers(dayTotals, commissionSettings);
+            if (kelipatan > 0) {
                 bonus += commissionSettings.dailyBonusAmount * kelipatan;
                 kelipatanTotal += kelipatan;
             }
@@ -2377,16 +2412,17 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         // SISTEM BARU: Menghitung akumulasi komisi yang BELUM DIBAYAR (Pending/Unpaid) pada periode ini
         const staffSalesAll = salesData.filter(s => s.staffName === name && s.date >= startDate && s.date <= endDate && !s.noCommission);
         const unpaidSales = staffSalesAll.filter(s => s.paymentStatus !== 'paid');
-        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * commissionSettings.commissionRate), 0);
+        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + calcSaleBaseCommission(curr, commissionSettings), 0);
         
         const dailyUnpaid = {};
         unpaidSales.forEach(sale => {
-            if (!dailyUnpaid[sale.date]) dailyUnpaid[sale.date] = 0;
-            dailyUnpaid[sale.date] += sale.amount;
+            if (!dailyUnpaid[sale.date]) dailyUnpaid[sale.date] = { amount: 0, mapels: 0 };
+            dailyUnpaid[sale.date].amount += sale.amount;
+            dailyUnpaid[sale.date].mapels += getSaleMapelCount(sale);
         });
         let unpaidBonus = 0;
-        Object.values(dailyUnpaid).forEach(amount => {
-            unpaidBonus += calcDailyBonus(amount, commissionSettings);
+        Object.values(dailyUnpaid).forEach(dayTotals => {
+            unpaidBonus += calcDailyBonusFromDay(dayTotals, commissionSettings);
         });
         const totalUnpaid = endDate >= commissionSettings.commissionStartDate
             ? Math.round(staffLedger(name, salesData, payoutsData, commissionSettings).balance)
@@ -2395,6 +2431,7 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         return { 
             name, 
             total: staffStats[name].total, 
+            mapels: staffStats[name].mapels,
             komisi, 
             bonus, 
             kelipatanTotal, 
@@ -2423,19 +2460,20 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
         );
 
         const unpaidSales = staffSales.filter(s => s.paymentStatus !== 'paid');
-        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + (curr.amount * commissionSettings.commissionRate), 0);
+        const unpaidCommission = unpaidSales.reduce((acc, curr) => acc + calcSaleBaseCommission(curr, commissionSettings), 0);
 
         const dailyUnpaid = {};
         unpaidSales.forEach(sale => {
-            if (!dailyUnpaid[sale.date]) dailyUnpaid[sale.date] = 0;
-            dailyUnpaid[sale.date] += sale.amount;
+            if (!dailyUnpaid[sale.date]) dailyUnpaid[sale.date] = { amount: 0, mapels: 0 };
+            dailyUnpaid[sale.date].amount += sale.amount;
+            dailyUnpaid[sale.date].mapels += getSaleMapelCount(sale);
         });
 
         let unpaidBonus = 0;
         let multipliers = 0;
-        Object.values(dailyUnpaid).forEach(amount => {
-            if (commissionSettings.dailyBonusThreshold > 0 && commissionSettings.dailyBonusAmount > 0 && amount >= commissionSettings.dailyBonusThreshold) {
-                const mult = Math.floor(amount / commissionSettings.dailyBonusThreshold);
+        Object.values(dailyUnpaid).forEach(dayTotals => {
+            const mult = calcDailyMultipliers(dayTotals, commissionSettings);
+            if (mult > 0) {
                 unpaidBonus += commissionSettings.dailyBonusAmount * mult;
                 multipliers += mult;
             }
@@ -2544,12 +2582,12 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                                         <span className="font-bold text-gray-800">{calcResult.salesCount} Transaksi</span>
                                     </div>
                                     <div className="flex justify-between">
-                                        <span>Komisi Dasar ({ratePercent}%):</span>
-                                        <span className="font-bold text-gray-800">Rp {calcResult.commission.toLocaleString('id-ID')}</span>
+                                        <span>Komisi Dasar ({commissionRuleLabel}):</span>
+                                        <span className="font-bold text-gray-800">Rp {Math.round(calcResult.commission).toLocaleString('id-ID')}</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span>Bonus ({bonusThresholdLabel}):</span>
-                                        <span className="font-bold text-gray-800">Rp {calcResult.bonus.toLocaleString('id-ID')} ({calcResult.multipliers}x)</span>
+                                        <span className="font-bold text-gray-800">Rp {Math.round(calcResult.bonus).toLocaleString('id-ID')} ({calcResult.multipliers}x)</span>
                                     </div>
                                     <div className="flex justify-between border-t pt-2 text-sm font-black text-gray-850">
                                         <span>Total Gaji:</span>
@@ -2586,8 +2624,8 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                             <thead className="bg-sky-50 text-sky-950 border-b border-sky-100">
                                 <tr>
                                     <th className="px-4 py-3.5 font-bold">Staff</th>
-                                    <th className="px-4 py-3.5 text-right font-bold">Omzet</th>
-                                    <th className="px-4 py-3.5 text-right font-bold">Komisi ({ratePercent}%)</th>
+                                    <th className="px-4 py-3.5 text-right font-bold">Omzet & Mapel</th>
+                                    <th className="px-4 py-3.5 text-right font-bold">Komisi ({commissionRuleLabel})</th>
                                     <th className="px-4 py-3.5 text-right font-bold">Bonus ({bonusThresholdLabel})</th>
                                     <th className="px-4 py-3.5 text-right font-bold bg-amber-50/70 text-amber-900">Total Cair</th>
                                 </tr>
@@ -2609,10 +2647,13 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">Rp {d.total.toLocaleString('id-ID')}</td>
-                                            <td className="px-4 py-3 text-right text-blue-600 font-semibold whitespace-nowrap">Rp {d.komisi.toLocaleString('id-ID')}</td>
-                                            <td className="px-4 py-3 text-right text-amber-600 font-semibold whitespace-nowrap">Rp {d.bonus.toLocaleString('id-ID')} ({d.kelipatanTotal}x)</td>
-                                            <td className="px-4 py-3 text-right font-extrabold text-green-600 bg-green-50/30 whitespace-nowrap">Rp {d.totalPayout.toLocaleString('id-ID')}</td>
+                                            <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                                                <div>Rp {d.total.toLocaleString('id-ID')}</div>
+                                                <div className="text-[11px] text-slate-500 font-medium">{d.mapels} mapel</div>
+                                            </td>
+                                            <td className="px-4 py-3 text-right text-sky-700 font-semibold whitespace-nowrap">Rp {Math.round(d.komisi).toLocaleString('id-ID')}</td>
+                                            <td className="px-4 py-3 text-right text-amber-700 font-semibold whitespace-nowrap">Rp {Math.round(d.bonus).toLocaleString('id-ID')} ({d.kelipatanTotal}x)</td>
+                                            <td className="px-4 py-3 text-right font-extrabold text-emerald-600 bg-emerald-50/30 whitespace-nowrap">Rp {Math.round(d.totalPayout).toLocaleString('id-ID')}</td>
                                         </tr>
                                     ))
                                 )}
@@ -2636,14 +2677,14 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
                                             </div>
                                         )}
                                         <div className="grid grid-cols-2 gap-y-1 text-xs text-gray-600 font-medium">
-                                            <span>Omzet Penjualan:</span>
-                                            <span className="text-right font-bold text-gray-800">Rp {d.total.toLocaleString('id-ID')}</span>
+                                            <span>Omzet & Mapel:</span>
+                                            <span className="text-right font-bold text-gray-800">Rp {d.total.toLocaleString('id-ID')} ({d.mapels} mapel)</span>
 
-                                            <span>Komisi Dasar ({ratePercent}%):</span>
-                                            <span className="text-right text-sky-700 font-bold">Rp {d.komisi.toLocaleString('id-ID')}</span>
+                                            <span>Komisi Dasar ({commissionRuleLabel}):</span>
+                                            <span className="text-right text-sky-700 font-bold">Rp {Math.round(d.komisi).toLocaleString('id-ID')}</span>
 
                                             <span>Bonus ({bonusThresholdLabel}):</span>
-                                            <span className="text-right text-amber-700 font-bold">Rp {d.bonus.toLocaleString('id-ID')} ({d.kelipatanTotal}x)</span>
+                                            <span className="text-right text-amber-700 font-bold">Rp {Math.round(d.bonus).toLocaleString('id-ID')} ({d.kelipatanTotal}x)</span>
                                         </div>
                                     </div>
                                 ))
@@ -2656,9 +2697,11 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
     );
 }
 
-function ManageStaff({ usersData, addStaffUser, deleteStaffUser, showConfirm }) {
+function ManageStaff({ usersData, currentUser, addStaffUser, changeStaffPassword, deleteStaffUser, showConfirm }) {
     const [form, setForm] = useState({ name: '', username: '', password: '', role: 'staff' });
-    const staffList = usersData.filter(u => u.role === 'staff');
+    const [pwdTargetId, setPwdTargetId] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [savingPwd, setSavingPwd] = useState(false);
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -2666,55 +2709,159 @@ function ManageStaff({ usersData, addStaffUser, deleteStaffUser, showConfirm }) 
         setForm({ name: '', username: '', password: '', role: 'staff' });
     };
 
+    const handlePasswordSubmit = async (e, userId) => {
+        e.preventDefault();
+        if (newPassword.length < 8) return;
+        setSavingPwd(true);
+        const ok = await changeStaffPassword(userId, newPassword);
+        setSavingPwd(false);
+        if (ok) {
+            setPwdTargetId('');
+            setNewPassword('');
+        }
+    };
+
+    const adminCount = usersData.filter(u => u.role === 'admin').length;
+
     return (
         <div className="animate-in fade-in space-y-6 pt-4 md:pt-0">
-            <h1 className="text-2xl font-bold text-gray-800 text-blue-950">Manajemen Akun Staff</h1>
+            <div>
+                <h1 className="text-2xl font-extrabold text-slate-900">Manajemen Akun Admin & Staff</h1>
+                <p className="text-xs text-slate-500 mt-1">Tambah akun Admin lain atau Staff/CS baru, serta ganti password akun kapan saja secara aman.</p>
+            </div>
             <div className="grid md:grid-cols-3 gap-6">
-                <div className="bg-white p-6 rounded-xl border h-fit shadow-sm animate-in">
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <input required type="text" placeholder="Nama Lengkap" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full border px-3 py-2 rounded text-sm bg-white text-gray-800" />
-                        <input required type="text" placeholder="Username" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="w-full border px-3 py-2 rounded text-sm bg-white text-gray-800" />
-                        <input required type="password" minLength={8} autoComplete="new-password" placeholder="Password (min. 8 karakter)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="w-full border px-3 py-2 rounded text-sm bg-white text-gray-800" />
-                        <button type="submit" className="w-full bg-blue-600 text-white font-bold py-2 rounded text-sm">Tambah Staff</button>
+                <div className="bg-white p-6 rounded-2xl border border-slate-200 h-fit shadow-sm animate-in">
+                    <h2 className="font-bold text-slate-900 text-sm mb-4">Tambah Akun Baru</h2>
+                    <form onSubmit={handleSubmit} className="space-y-3.5">
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">Role Akun</label>
+                            <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                <option value="staff">Staff / CS (Sales)</option>
+                                <option value="admin">Admin (Akses Penuh)</option>
+                            </select>
+                        </div>
+                        <input required type="text" placeholder="Nama Lengkap" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        <input required type="text" placeholder="Username" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        <input required type="password" minLength={8} autoComplete="new-password" placeholder="Password (min. 8 karakter)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        <button type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl text-sm shadow-sm transition">
+                            Tambah {form.role === 'admin' ? 'Admin' : 'Staff'}
+                        </button>
                     </form>
                 </div>
-                <div className="md:col-span-2 bg-white rounded-xl border overflow-hidden">
+                <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
 
                     <div className="overflow-x-auto hidden md:block">
                         <table className="w-full text-left text-sm bg-white">
-                            <thead className="bg-gray-50 border-b">
+                            <thead className="bg-sky-50 text-sky-950 border-b border-sky-100">
                                 <tr>
-                                    <th className="px-4 py-3">Nama</th>
-                                    <th className="px-4 py-3">Username</th>
-                                    <th className="px-4 py-3">Aksi</th>
+                                    <th className="px-4 py-3 font-bold">Nama</th>
+                                    <th className="px-4 py-3 font-bold">Username</th>
+                                    <th className="px-4 py-3 font-bold">Role</th>
+                                    <th className="px-4 py-3 font-bold text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {staffList.map(s => (
-                                    <tr key={s.id} className="border-b">
-                                        <td className="px-4 py-3 font-bold">{s.name}</td>
-                                        <td className="px-4 py-3 text-xs">{s.username}</td>
-                                        <td className="px-4 py-3">
-                                            <button onClick={() => showConfirm("Apakah Anda yakin ingin menghapus akun staff ini?", () => deleteStaffUser(s.id))} className="text-red-500"><Trash2 size={16} /></button>
-                                        </td>
-                                    </tr>
-                                ))}
+                                {usersData.map(s => {
+                                    const isLastAdmin = s.role === 'admin' && adminCount <= 1;
+                                    const isSelf = currentUser?.username === s.username;
+                                    return (
+                                        <React.Fragment key={s.id}>
+                                            <tr className="border-b border-slate-100 hover:bg-slate-50/60">
+                                                <td className="px-4 py-3 font-bold text-slate-900">
+                                                    {s.name} {isSelf && <span className="ml-1 text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full font-semibold">Anda</span>}
+                                                </td>
+                                                <td className="px-4 py-3 text-xs font-mono text-slate-600">{s.username}</td>
+                                                <td className="px-4 py-3">
+                                                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${s.role === 'admin' ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-sky-50 text-sky-800 border border-sky-200'}`}>
+                                                        {s.role}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setPwdTargetId(pwdTargetId === s.id ? '' : s.id); setNewPassword(''); }}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition"
+                                                        >
+                                                            <Lock size={13} /> Ganti Password
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={isLastAdmin}
+                                                            title={isLastAdmin ? 'Minimal harus ada 1 Admin' : 'Hapus akun'}
+                                                            onClick={() => showConfirm(`Apakah Anda yakin ingin menghapus akun ${s.role} "${s.name}"?`, () => deleteStaffUser(s.id))}
+                                                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {pwdTargetId === s.id && (
+                                                <tr className="bg-amber-50/40 border-b border-amber-100">
+                                                    <td colSpan={4} className="px-4 py-3">
+                                                        <form onSubmit={(e) => void handlePasswordSubmit(e, s.id)} className="flex flex-wrap items-center gap-2">
+                                                            <input
+                                                                required
+                                                                type="password"
+                                                                minLength={8}
+                                                                autoComplete="new-password"
+                                                                value={newPassword}
+                                                                onChange={(e) => setNewPassword(e.target.value)}
+                                                                placeholder={`Password baru untuk ${s.username} (min. 8 karakter)`}
+                                                                className="flex-1 min-w-[200px] border border-slate-200 bg-white px-3 py-1.5 rounded-lg text-xs"
+                                                            />
+                                                            <button type="submit" disabled={savingPwd} className="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs disabled:opacity-60">
+                                                                {savingPwd ? 'Menyimpan...' : 'Simpan Password'}
+                                                            </button>
+                                                            <button type="button" onClick={() => { setPwdTargetId(''); setNewPassword(''); }} className="text-xs text-slate-500 px-2 py-1.5">Batal</button>
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </React.Fragment>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
 
-                    <div className="block md:hidden space-y-2 p-2 bg-gray-50">
-                        {staffList.map(s => (
-                            <div key={s.id} className="bg-white p-3 rounded-lg border flex justify-between items-center shadow-sm">
-                                <div className="space-y-1">
-                                    <span className="font-bold text-sm text-gray-800">{s.name}</span>
-                                    <p className="text-[11px] text-gray-500 font-semibold">Username: {s.username}</p>
+                    <div className="block md:hidden space-y-2.5 p-3 bg-slate-50">
+                        {usersData.map(s => {
+                            const isLastAdmin = s.role === 'admin' && adminCount <= 1;
+                            const isSelf = currentUser?.username === s.username;
+                            return (
+                                <div key={s.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
+                                    <div className="flex justify-between items-start gap-2">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="font-bold text-sm text-slate-900">{s.name}</span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.role === 'admin' ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-sky-50 text-sky-800 border border-sky-200'}`}>{s.role}</span>
+                                                {isSelf && <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full font-semibold">Anda</span>}
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 font-mono">Username: {s.username}</p>
+                                        </div>
+                                        <div className="flex items-center gap-1">
+                                            <button type="button" onClick={() => { setPwdTargetId(pwdTargetId === s.id ? '' : s.id); setNewPassword(''); }} className="text-sky-700 p-2 hover:bg-sky-50 rounded-lg transition" title="Ganti Password">
+                                                <Lock size={15} />
+                                            </button>
+                                            <button type="button" disabled={isLastAdmin} onClick={() => showConfirm(`Hapus akun ${s.role} "${s.name}"?`, () => deleteStaffUser(s.id))} className="text-rose-500 p-2 hover:bg-rose-50 rounded-lg disabled:opacity-30 transition">
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {pwdTargetId === s.id && (
+                                        <form onSubmit={(e) => void handlePasswordSubmit(e, s.id)} className="pt-2 border-t border-slate-100 flex flex-col gap-2">
+                                            <input required type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Password baru (min. 8 karakter)" className="w-full border border-slate-200 px-3 py-1.5 rounded-lg text-xs" />
+                                            <div className="flex gap-2">
+                                                <button type="submit" disabled={savingPwd} className="flex-1 bg-sky-600 text-white font-bold py-1.5 rounded-lg text-xs disabled:opacity-60">{savingPwd ? 'Menyimpan...' : 'Simpan Password'}</button>
+                                                <button type="button" onClick={() => { setPwdTargetId(''); setNewPassword(''); }} className="px-3 py-1.5 text-xs text-slate-500 border rounded-lg">Batal</button>
+                                            </div>
+                                        </form>
+                                    )}
                                 </div>
-                                <button onClick={() => showConfirm("Apakah Anda yakin ingin menghapus akun staff ini?", () => deleteStaffUser(s.id))} className="text-red-500 p-2 hover:bg-red-50 rounded transition">
-                                    <Trash2 size={16} />
-                                </button>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
 
                 </div>
@@ -2743,8 +2890,10 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
         }
         return latest;
     }, [salesData]);
-    // Estimasi komisi hari ini untuk staf (10% + Rp50.000 per kelipatan Rp1 juta omzet harian).
-    const myTodayTotal = salesData.filter(sale => sale.staffName === userName && sale.date === today && !sale.noCommission).reduce((total, sale) => total + sale.amount, 0);
+    // Estimasi komisi hari ini untuk staf (mengikuti aturan Admin: per mapel atau % omzet + bonus harian).
+    const myTodaySales = salesData.filter(sale => sale.staffName === userName && sale.date === today && !sale.noCommission);
+    const myTodayTotal = myTodaySales.reduce((total, sale) => total + sale.amount, 0);
+    const myTodayMapels = myTodaySales.reduce((total, sale) => total + getSaleMapelCount(sale), 0);
 
     useEffect(() => {
         if (saleSource !== 'Meta' || campaignNames !== null) return;
@@ -2828,6 +2977,7 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
             date: form.date,
             customer: form.customer,
             product: hasilGabunganProduk,
+            mapelCount: items.length,
             amount: Number(form.amount),
             notes: form.notes
         };
@@ -2881,15 +3031,23 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
                 })()}
                 {!isAdmin && (() => {
                     const cs = resolveCommissionSettings(appSettings);
-                    const projected = myTodayTotal + (Number(form.amount) || 0);
-                    const commission = (total) => total * cs.commissionRate + calcDailyBonus(total, cs);
+                    const currentAmount = Number(form.amount) || 0;
+                    const currentMapels = items.length;
+                    const projectedAmount = myTodayTotal + currentAmount;
+                    const projectedMapels = myTodayMapels + currentMapels;
+                    const myTodayBase = myTodaySales.reduce((acc, s) => acc + calcSaleBaseCommission(s, cs), 0);
+                    const currentBase = calcSaleBaseCommission({ amount: currentAmount, mapelCount: currentMapels }, cs);
+                    const todayComm = myTodayBase + calcDailyBonusFromDay({ amount: myTodayTotal, mapels: myTodayMapels }, cs);
+                    const projectedComm = myTodayBase + currentBase + calcDailyBonusFromDay({ amount: projectedAmount, mapels: projectedMapels }, cs);
                     const hasBonus = cs.dailyBonusThreshold > 0 && cs.dailyBonusAmount > 0;
-                    const toNext = hasBonus ? cs.dailyBonusThreshold - (projected % cs.dailyBonusThreshold) : 0;
+                    const toNextMapels = hasBonus && cs.bonusMode === 'per_mapel' ? cs.dailyBonusThreshold - (projectedMapels % cs.dailyBonusThreshold) : 0;
+                    const toNextOmzet = hasBonus && cs.bonusMode === 'omzet' ? cs.dailyBonusThreshold - (projectedAmount % cs.dailyBonusThreshold) : 0;
                     return (
                         <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-950 space-y-1">
-                            <p>Omzet kamu hari ini: <b>Rp {myTodayTotal.toLocaleString('id-ID')}</b> · Estimasi komisi ({Number((cs.commissionRate * 100).toFixed(2))}%): <b>Rp {Math.round(commission(myTodayTotal)).toLocaleString('id-ID')}</b></p>
-                            {Number(form.amount) > 0 && <p>Dengan closing ini: omzet Rp {projected.toLocaleString('id-ID')} · komisi Rp {Math.round(commission(projected)).toLocaleString('id-ID')}</p>}
-                            {hasBonus && <p>Tinggal <b className="text-amber-800">Rp {toNext.toLocaleString('id-ID')}</b> lagi untuk bonus Rp {cs.dailyBonusAmount.toLocaleString('id-ID')} berikutnya.</p>}
+                            <p>Hari ini: <b>{myTodayMapels} mapel</b> (Rp {myTodayTotal.toLocaleString('id-ID')}) · Estimasi komisi ({formatCommissionRuleLabel(cs)}): <b>Rp {Math.round(todayComm).toLocaleString('id-ID')}</b></p>
+                            {currentAmount > 0 && <p>Dengan closing ini (+{currentMapels} mapel): total <b>{projectedMapels} mapel</b> · komisi <b>Rp {Math.round(projectedComm).toLocaleString('id-ID')}</b></p>}
+                            {hasBonus && cs.bonusMode === 'per_mapel' && <p>Tinggal <b className="text-amber-800">{toNextMapels} mapel</b> lagi untuk bonus Rp {cs.dailyBonusAmount.toLocaleString('id-ID')} berikutnya.</p>}
+                            {hasBonus && cs.bonusMode === 'omzet' && <p>Tinggal <b className="text-amber-800">Rp {toNextOmzet.toLocaleString('id-ID')}</b> lagi untuk bonus Rp {cs.dailyBonusAmount.toLocaleString('id-ID')} berikutnya.</p>}
                         </div>
                     );
                 })()}
@@ -3000,7 +3158,7 @@ function StaffInputForm({ salesData = [], addSale, userName, setTab, catalogData
 }
 
 function StaffCommissions({ staffName, salesData, payoutsData, commissionSettings = resolveCommissionSettings(null) }) {
-    const ratePercent = Number((commissionSettings.commissionRate * 100).toFixed(2));
+    const commissionRuleLabel = formatCommissionRuleLabel(commissionSettings);
     const mySales = salesData.filter(s => s.staffName === staffName);
     const myPayouts = payoutsData.filter(p => p.staffName === staffName);
 
@@ -3131,7 +3289,7 @@ function StaffCommissions({ staffName, salesData, payoutsData, commissionSetting
                                 <th className="px-4 py-3.5 font-bold">Kustomer</th>
                                 <th className="px-4 py-3.5 font-bold">Produk</th>
                                 <th className="px-4 py-3.5 text-right font-bold">Nominal</th>
-                                <th className="px-4 py-3.5 text-center font-bold">Estimasi Komisi ({ratePercent}%)</th>
+                                <th className="px-4 py-3.5 text-center font-bold">Estimasi Komisi ({commissionRuleLabel})</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -3146,7 +3304,7 @@ function StaffCommissions({ staffName, salesData, payoutsData, commissionSetting
                                         <td className="px-4 py-4 font-bold text-gray-855">{sale.customer}</td>
                                         <td className="px-4 py-4"><span className="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full text-xs font-bold">{sale.product}</span></td>
                                         <td className="px-4 py-4 text-right font-semibold">Rp {sale.amount.toLocaleString('id-ID')}</td>
-                                        <td className="px-4 py-4 text-center font-black text-amber-700">Rp {Math.round(sale.amount * commissionSettings.commissionRate).toLocaleString('id-ID')}</td>
+                                        <td className="px-4 py-4 text-center font-black text-amber-700">Rp {Math.round(calcSaleBaseCommission(sale, commissionSettings)).toLocaleString('id-ID')}</td>
                                     </tr>
                                 ))
                             )}
@@ -3172,8 +3330,8 @@ function StaffCommissions({ staffName, salesData, payoutsData, commissionSetting
                                         <span>Nominal:</span>
                                         <span className="text-right text-gray-800 font-bold">Rp {sale.amount.toLocaleString('id-ID')}</span>
 
-                                        <span className="border-t pt-1 font-bold text-amber-700">Est. Komisi ({ratePercent}%):</span>
-                                        <span className="text-right border-t pt-1 font-black text-amber-700">Rp {Math.round(sale.amount * commissionSettings.commissionRate).toLocaleString('id-ID')}</span>
+                                        <span className="border-t pt-1 font-bold text-amber-700">Est. Komisi ({commissionRuleLabel}):</span>
+                                        <span className="text-right border-t pt-1 font-black text-amber-700">Rp {Math.round(calcSaleBaseCommission(sale, commissionSettings)).toLocaleString('id-ID')}</span>
                                     </div>
                                 </div>
                             ))
@@ -3615,7 +3773,10 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
     const [priceLengkap, setPriceLengkap] = React.useState(appSettings.priceLengkap || 150000);
     const [priceKustom, setPriceKustom] = React.useState(appSettings.priceKustom || 50000);
     const [mapelList, setMapelList] = React.useState(appSettings.mapelList || 'Matematika, Bahasa Indonesia, Bahasa Inggris, IPA, IPS, Pancasila / PKn, PAI (Agama), PJOK, Seni Budaya, Tematik, Semua Mapel (Paket)');
+    const [commissionMode, setCommissionMode] = React.useState(initialCommission.commissionMode);
+    const [commissionPerMapel, setCommissionPerMapel] = React.useState(String(initialCommission.commissionPerMapel));
     const [commissionPercent, setCommissionPercent] = React.useState(String(Number((initialCommission.commissionRate * 100).toFixed(2))));
+    const [bonusMode, setBonusMode] = React.useState(initialCommission.bonusMode);
     const [dailyBonusThreshold, setDailyBonusThreshold] = React.useState(String(initialCommission.dailyBonusThreshold));
     const [dailyBonusAmount, setDailyBonusAmount] = React.useState(String(initialCommission.dailyBonusAmount));
     const [commissionStartDate, setCommissionStartDate] = React.useState(initialCommission.commissionStartDate);
@@ -3630,7 +3791,10 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
             setPriceLengkap(appSettings.priceLengkap || 150000);
             setPriceKustom(appSettings.priceKustom || 50000);
             setMapelList(appSettings.mapelList || 'Matematika, Bahasa Indonesia, Bahasa Inggris, IPA, IPS, Pancasila / PKn, PAI (Agama), PJOK, Seni Budaya, Tematik, Semua Mapel (Paket)');
+            setCommissionMode(cs.commissionMode);
+            setCommissionPerMapel(String(cs.commissionPerMapel));
             setCommissionPercent(String(Number((cs.commissionRate * 100).toFixed(2))));
+            setBonusMode(cs.bonusMode);
             setDailyBonusThreshold(String(cs.dailyBonusThreshold));
             setDailyBonusAmount(String(cs.dailyBonusAmount));
             setCommissionStartDate(cs.commissionStartDate);
@@ -3639,6 +3803,7 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
 
     const handleSaveConfig = async (e) => {
         e.preventDefault();
+        const parsedPerMapel = Math.max(0, Number(commissionPerMapel) || 0);
         const parsedPercent = Math.max(0, Number(commissionPercent) || 0);
         const parsedThreshold = Math.max(0, Number(dailyBonusThreshold) || 0);
         const parsedBonus = Math.max(0, Number(dailyBonusAmount) || 0);
@@ -3652,12 +3817,15 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
                 priceLengkap: Number(priceLengkap),
                 priceKustom: Number(priceKustom),
                 mapelList: mapelList,
+                commissionMode,
+                commissionPerMapel: parsedPerMapel,
                 commissionRate: parsedPercent / 100,
+                bonusMode,
                 dailyBonusThreshold: parsedThreshold,
                 dailyBonusAmount: parsedBonus,
                 commissionStartDate: commissionStartDate || brandConfig.businessLogic.commissionStartDate,
             }, { merge: true });
-            showAlert("Seluruh konfigurasi brand, tarif, dan aturan komisi berhasil disimpan! Semua perhitungan langsung diperbarui otomatis.", "Sukses", "success");
+            showAlert("Seluruh konfigurasi brand, tarif, komisi per mapel, dan bonus harian berhasil disimpan! Semua perhitungan langsung diperbarui otomatis.", "Sukses", "success");
         } catch {
             showAlert("Gagal mengupdate konfigurasi!", "Error", "error");
         }
@@ -3667,29 +3835,60 @@ export function ManageBrandSettings({ appSettings, db, appId, showAlert }) {
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl animate-in fade-in space-y-6">
             <div className="border-b border-slate-100 pb-3">
                 <h3 className="font-extrabold text-slate-900 text-lg">Pengaturan Brand, Tarif & Komisi</h3>
-                <p className="text-slate-500 text-xs">Kelola branding, aturan komisi & bonus harian staff, harga otomatis, serta daftar produk secara real-time.</p>
+                <p className="text-slate-500 text-xs">Kelola branding, aturan komisi per mapel / persentase & bonus harian staff, harga otomatis, serta daftar mapel secara real-time.</p>
             </div>
 
             <form onSubmit={handleSaveConfig} className="space-y-5">
                 {/* Aturan Komisi & Bonus Dinamis */}
-                <div className="space-y-3 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4">
+                <div className="space-y-4 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4">
                     <div>
                         <h4 className="text-xs font-extrabold text-amber-800 uppercase tracking-wider">Aturan Komisi & Bonus Staff (Otomatis Global)</h4>
                         <p className="text-[11px] text-slate-600 mt-0.5">Perubahan di sini langsung memperbarui Overview, Laporan Finansial, Saldo Komisi, Input Staff, dan ROAS Meta secara real-time.</p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">Persentase Komisi Staff (%)</label>
-                            <input required type="number" min="0" max="100" step="0.1" value={commissionPercent} onChange={(e) => setCommissionPercent(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Mode Komisi Dasar</label>
+                            <select value={commissionMode} onChange={(e) => setCommissionMode(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                <option value="per_mapel">Per Mapel Terjual (Rp / mapel)</option>
+                                <option value="percent">Persentase Omzet (%)</option>
+                            </select>
+                        </div>
+                        {commissionMode === 'per_mapel' ? (
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">Komisi per Mapel Terjual (Rp)</label>
+                                <input required type="number" min="0" step="500" value={commissionPerMapel} onChange={(e) => setCommissionPerMapel(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                                <p className="text-[10px] text-slate-500 mt-1">Contoh: 5000 = Rp 5.000 untuk setiap mapel yang terjual.</p>
+                            </div>
+                        ) : (
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">Persentase Komisi Staff (%)</label>
+                                <input required type="number" min="0" max="100" step="0.1" value={commissionPercent} onChange={(e) => setCommissionPercent(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            </div>
+                        )}
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Mode Bonus Harian</label>
+                            <select value={bonusMode} onChange={(e) => {
+                                const next = e.target.value;
+                                setBonusMode(next);
+                                if (next === 'per_mapel' && Number(dailyBonusThreshold) >= 10000) setDailyBonusThreshold('10');
+                                if (next === 'omzet' && Number(dailyBonusThreshold) > 0 && Number(dailyBonusThreshold) < 10000) setDailyBonusThreshold('1000000');
+                            }} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                <option value="per_mapel">Per Kelipatan Mapel / Hari</option>
+                                <option value="omzet">Per Kelipatan Omzet Harian (Rp)</option>
+                            </select>
                         </div>
                         <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai Buku Saldo Komisi</label>
                             <input required type="date" value={commissionStartDate} onChange={(e) => setCommissionStartDate(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">Target Omzet Harian per Bonus (Rp)</label>
-                            <input required type="number" min="0" step="50000" value={dailyBonusThreshold} onChange={(e) => setDailyBonusThreshold(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
-                            <p className="text-[10px] text-slate-500 mt-1">Isi 0 jika ingin menonaktifkan bonus harian.</p>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                {bonusMode === 'per_mapel' ? 'Target Jumlah Mapel per Bonus (Mapel/hari)' : 'Target Omzet Harian per Bonus (Rp)'}
+                            </label>
+                            <input required type="number" min="0" step={bonusMode === 'per_mapel' ? '1' : '50000'} value={dailyBonusThreshold} onChange={(e) => setDailyBonusThreshold(e.target.value)} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-900 font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            <p className="text-[10px] text-slate-500 mt-1">
+                                {bonusMode === 'per_mapel' ? 'Contoh: 10 = bonus setiap kelipatan 10 mapel/hari. Isi 0 untuk nonaktif.' : 'Isi 0 jika ingin menonaktifkan bonus harian.'}
+                            </p>
                         </div>
                         <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-1">Nominal Bonus per Kelipatan (Rp)</label>

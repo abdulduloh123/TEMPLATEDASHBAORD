@@ -1,10 +1,10 @@
-export type Sale = { id: string; date: string; amount: number; noCommission?: boolean; staffName?: string; leadId?: string | null; source?: string | null; campaign?: string | null };
+export type Sale = { id: string; date: string; amount: number; product?: string; mapelCount?: number; noCommission?: boolean; staffName?: string; leadId?: string | null; source?: string | null; campaign?: string | null };
 export type Lead = { id: string; date?: string; source?: string | null; campaign?: string | null };
 export type AdDay = { date: string; campaigns: { id: string; name: string; spend: number; impressions: number; clicks: number; chats?: number }[] };
 
 // Meta spend counts as an expense from this day on; earlier ad costs stay as the manual Marketing records.
 import { brandConfig } from '../../lib/brandConfig';
-import { calcDailyBonus, DEFAULT_COMMISSION_SETTINGS, type CommissionSettings } from './commissionLedger';
+import { calcDailyBonusFromDay, calcSaleBaseCommission, DEFAULT_COMMISSION_SETTINGS, getSaleMapelCount, type CommissionSettings } from './commissionLedger';
 
 export const AD_COST_START = brandConfig.businessLogic.adCostStartDate;
 export const AD_COST_CATEGORY = brandConfig.businessLogic.adCostCategory;
@@ -34,16 +34,25 @@ const leadSource = (source?: string | null) => {
     return value && value !== 'direct' ? value : 'Lainnya';
 };
 
-/** Uses the active commission rule (dynamically configurable by Admin). */
+/** Uses the active commission rule (per mapel or percent + daily bonus, dynamically configurable by Admin). */
 export function saleCommissions(sales: Sale[], settings: CommissionSettings = DEFAULT_COMMISSION_SETTINGS) {
-    const perDay = new Map<string, number>();
+    const perDay = new Map<string, { amount: number; mapels: number }>();
     const key = (sale: Sale) => `${sale.staffName}_${sale.date}`;
-    for (const sale of sales) if (!sale.noCommission) perDay.set(key(sale), (perDay.get(key(sale)) ?? 0) + sale.amount);
+    for (const sale of sales) {
+        if (sale.noCommission) continue;
+        const cur = perDay.get(key(sale)) ?? { amount: 0, mapels: 0 };
+        cur.amount += sale.amount;
+        cur.mapels += getSaleMapelCount(sale);
+        perDay.set(key(sale), cur);
+    }
     return new Map(sales.map((sale) => {
         if (sale.noCommission) return [sale.id, 0];
-        const total = perDay.get(key(sale)) ?? 0;
-        const bonus = calcDailyBonus(total, settings);
-        return [sale.id, sale.amount * settings.commissionRate + (total ? bonus * (sale.amount / total) : 0)];
+        const totals = perDay.get(key(sale)) ?? { amount: 0, mapels: 0 };
+        const bonus = calcDailyBonusFromDay(totals, settings);
+        const share = settings.bonusMode === 'per_mapel'
+            ? (totals.mapels ? getSaleMapelCount(sale) / totals.mapels : 0)
+            : (totals.amount ? sale.amount / totals.amount : 0);
+        return [sale.id, calcSaleBaseCommission(sale, settings) + bonus * share];
     }));
 }
 
