@@ -70,17 +70,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const matches = await users().where('username', '==', username).limit(10).get()
-    if (matches.empty) {
+    const exactMatches = await users().where('username', '==', username).limit(10).get()
+    let matchedDocs = exactMatches.docs
+    if (!matchedDocs.length) {
+      const lower = username.toLowerCase()
+      const all = await users().get()
+      matchedDocs = all.docs.filter((entry) => String(entry.data().username ?? '').trim().toLowerCase() === lower)
+    }
+    if (!matchedDocs.length) {
       const error = username.toLowerCase() === 'admin'
-        ? 'Akun admin bawaan sudah dihentikan demi keamanan. Gunakan akun admin yang tersimpan di Manajemen Staff.'
+        ? 'Akun admin bawaan sudah dihentikan demi keamanan. Gunakan akun admin yang tersimpan di Manajemen Akun.'
         : 'Username atau password salah.'
       return res.status(401).json({ error })
     }
-    const authDocs = await firestore.getAll(...matches.docs.map((entry) => credentials().doc(entry.id)))
+    const authDocs = await firestore.getAll(...matchedDocs.map((entry) => credentials().doc(entry.id)))
     let index = -1
-    for (let i = 0; i < matches.docs.length; i++) {
-      const userData = matches.docs[i].data()
+    for (let i = 0; i < matchedDocs.length; i++) {
+      const userData = matchedDocs[i].data()
       const authData = authDocs[i].data()
       if (authDocs[i].exists) {
         if (await matchesPassword(password, authData?.salt, authData?.passwordHash)) { index = i; break }
@@ -91,7 +97,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (index < 0) return res.status(401).json({ error: 'Username atau password salah.' })
-    const account = matches.docs[index]
+    const account = matchedDocs[index]
     const data = account.data()
     let role = authDocs[index].data()?.role ?? data.role
     if (role !== 'admin' && role !== 'staff') {

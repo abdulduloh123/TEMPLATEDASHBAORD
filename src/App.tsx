@@ -568,6 +568,7 @@ useEffect(() => {
 function LoginPage({ setView, onLogin, authenticateInternalUser, writeActivityLog }) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -611,7 +612,12 @@ function LoginPage({ setView, onLogin, authenticateInternalUser, writeActivityLo
                         </div>
                         <div>
                             <label className="block text-sm font-semibold text-slate-700 mb-1">Password</label>
-                            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" className="w-full border-slate-200 border px-4 py-2.5 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500" placeholder="••••••••" />
+                            <div className="relative">
+                                <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" className="w-full border-slate-200 border px-4 py-2.5 pr-16 rounded-xl bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500" placeholder="••••••••" />
+                                <button type="button" onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-sky-700">
+                                    {showPassword ? 'Sembunyi' : 'Lihat'}
+                                </button>
+                            </div>
                         </div>
                         <button type="submit" disabled={busy} className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 rounded-xl shadow-md shadow-sky-600/20 transition flex justify-center items-center gap-2 disabled:opacity-60">
                             {busy ? 'Memeriksa akun…' : 'Masuk Dashboard'} {!busy && <ArrowRight size={18} />}
@@ -2756,8 +2762,10 @@ function CommissionReport({ salesData, payoutsData, usersData, payStaffCommissio
 
 function ManageStaff({ usersData, currentUser, addStaffUser, changeStaffPassword, deleteStaffUser, showConfirm }) {
     const [form, setForm] = useState({ name: '', username: '', password: '', role: 'staff' });
+    const [showCreatePwd, setShowCreatePwd] = useState(false);
     const [pwdTargetId, setPwdTargetId] = useState('');
     const [newPassword, setNewPassword] = useState('');
+    const [showResetPwd, setShowResetPwd] = useState(false);
     const [savingPwd, setSavingPwd] = useState(false);
 
     const handleSubmit = (e) => {
@@ -2799,7 +2807,10 @@ function ManageStaff({ usersData, currentUser, addStaffUser, changeStaffPassword
                         </div>
                         <input required type="text" placeholder="Nama Lengkap" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
                         <input required type="text" placeholder="Username" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
-                        <input required type="password" minLength={8} autoComplete="new-password" placeholder="Password (min. 8 karakter)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="w-full border border-slate-200 px-3 py-2 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                        <div className="relative">
+                            <input required type={showCreatePwd ? 'text' : 'password'} minLength={8} autoComplete="new-password" placeholder="Password (min. 8 karakter)" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="w-full border border-slate-200 px-3 py-2 pr-16 rounded-xl text-sm bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+                            <button type="button" onClick={() => setShowCreatePwd(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-sky-700">{showCreatePwd ? 'Sembunyi' : 'Lihat'}</button>
+                        </div>
                         <button type="submit" className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl text-sm shadow-sm transition">
                             Tambah {form.role === 'admin' ? 'Admin' : 'Staff'}
                         </button>
@@ -2858,16 +2869,19 @@ function ManageStaff({ usersData, currentUser, addStaffUser, changeStaffPassword
                                                 <tr className="bg-amber-50/40 border-b border-amber-100">
                                                     <td colSpan={4} className="px-4 py-3">
                                                         <form onSubmit={(e) => void handlePasswordSubmit(e, s.id)} className="flex flex-wrap items-center gap-2">
-                                                            <input
-                                                                required
-                                                                type="password"
-                                                                minLength={8}
-                                                                autoComplete="new-password"
-                                                                value={newPassword}
-                                                                onChange={(e) => setNewPassword(e.target.value)}
-                                                                placeholder={`Password baru untuk ${s.username} (min. 8 karakter)`}
-                                                                className="flex-1 min-w-[200px] border border-slate-200 bg-white px-3 py-1.5 rounded-lg text-xs"
-                                                            />
+                                                            <div className="relative flex-1 min-w-[200px]">
+                                                                <input
+                                                                    required
+                                                                    type={showResetPwd ? 'text' : 'password'}
+                                                                    minLength={8}
+                                                                    autoComplete="new-password"
+                                                                    value={newPassword}
+                                                                    onChange={(e) => setNewPassword(e.target.value)}
+                                                                    placeholder={`Password baru untuk ${s.username} (min. 8 karakter)`}
+                                                                    className="w-full border border-slate-200 bg-white px-3 py-1.5 pr-16 rounded-lg text-xs"
+                                                                />
+                                                                <button type="button" onClick={() => setShowResetPwd(v => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-sky-700">{showResetPwd ? 'Sembunyi' : 'Lihat'}</button>
+                                                            </div>
                                                             <button type="submit" disabled={savingPwd} className="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs disabled:opacity-60">
                                                                 {savingPwd ? 'Menyimpan...' : 'Simpan Password'}
                                                             </button>

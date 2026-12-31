@@ -21,8 +21,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const users = firestore.collection(`artifacts/${APP_ID}/public/data/usersData`)
-    const duplicate = await users.where('username', '==', username).limit(1).get()
-    if (!duplicate.empty) return res.status(409).json({ error: 'Username sudah dipakai. Pilih username lain.' })
+    const existingSnap = await users.get()
+    const lowerUsername = username.toLowerCase()
+    const hasDuplicate = existingSnap.docs.some((entry) => String(entry.data().username ?? '').trim().toLowerCase() === lowerUsername)
+    if (hasDuplicate) return res.status(409).json({ error: 'Username sudah dipakai. Pilih username lain.' })
 
     const userRef = users.doc()
     const salt = randomBytes(16).toString('hex')
