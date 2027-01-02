@@ -639,7 +639,7 @@ function Dashboard({
     payoutsData, updatePreview, payStaffCommission, payCommissionBalance, showAlert, showConfirm, leadsData, appSettings, db, appId, writeActivityLog, unreadLeadsCount, metaCfg, metaLps
 }) {
     const [activeTab, setActiveTab] = useState(user.role === 'staff' ? 'input' : 'overview');
-    const { adExpenses, adExpensesError } = useAdExpenses(auth, user.role === 'admin');
+    const { adExpenses, adExpensesError } = useAdExpenses(auth, user.role === 'admin', activeTab);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const commissionSettings = resolveCommissionSettings(appSettings);
 
@@ -885,10 +885,10 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
     const [startDate, setStartDate] = useState(() => {
         const d = new Date();
         d.setDate(d.getDate() - 30);
-        return d.toISOString().split('T')[0];
+        return d.toLocaleDateString('en-CA');
     });
     const [endDate, setEndDate] = useState(() => {
-        return new Date().toISOString().split('T')[0];
+        return new Date().toLocaleDateString('en-CA');
     });
 
     const [chartPeriod, setChartPeriod] = useState('daily');
@@ -916,7 +916,13 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
     });
 
     const totalCommissionExpenses = totalCommissionCost + totalBonusCost;
-    const totalOperationalExpenses = filteredExpenses.reduce((acc, curr) => acc + curr.amount, 0);
+    const totalMetaAdExpenses = filteredExpenses
+        .filter(e => String(e.id || '').startsWith('meta_') || e.category === AD_COST_CATEGORY)
+        .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+    const totalManualOperationalExpenses = filteredExpenses
+        .filter(e => !(String(e.id || '').startsWith('meta_') || e.category === AD_COST_CATEGORY))
+        .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+    const totalOperationalExpenses = totalManualOperationalExpenses + totalMetaAdExpenses;
     const totalExpenses = totalOperationalExpenses + totalCommissionExpenses;
     const totalNetProfit = totalRevenue - totalExpenses;
 
@@ -1100,8 +1106,12 @@ function AdminOverview({ salesData, expensesData, leadsData = [], appSettings, d
                         <h3 className="text-2xl font-black text-red-600">Rp {totalExpenses.toLocaleString('id-ID')}</h3>
                         <div className="text-[10px] text-gray-500 space-y-0.5 font-medium">
                             <div className="flex justify-between gap-4">
-                                <span>Operasional & Ads:</span>
-                                <span className="font-bold">Rp {totalOperationalExpenses.toLocaleString('id-ID')}</span>
+                                <span>Operasional Manual:</span>
+                                <span className="font-bold">Rp {totalManualOperationalExpenses.toLocaleString('id-ID')}</span>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <span>Iklan Meta (Auto):</span>
+                                <span className="font-bold text-sky-700">Rp {totalMetaAdExpenses.toLocaleString('id-ID')}</span>
                             </div>
                             <div className="flex justify-between gap-4">
                                 <span>Komisi & Gaji Staff:</span>

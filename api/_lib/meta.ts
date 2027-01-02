@@ -102,18 +102,20 @@ export async function connect(code: string, userId: string) {
   let pageToken: string | null = null
   let pageName: string | null = null
   let pageError: string | null = null
-  try {
-    const pages = await graph<{ data?: { id: string; name: string; access_token: string }[] }>(`${GRAPH}/me/accounts?${new URLSearchParams({ fields: 'id,name,access_token', limit: '100', access_token: long.access_token })}`)
-    const page = pages.data?.find((item) => item.id === PAGE_ID)
-    if (!page) throw new Error('Halaman Facebook tidak ikut dipilih saat login.')
-    pageToken = page.access_token
-    pageName = page.name
-    await graph(`${GRAPH}/${PAGE_ID}/subscribed_apps`, {
-      method: 'POST',
-      body: new URLSearchParams({ subscribed_fields: 'leadgen', access_token: page.access_token }),
-    })
-  } catch (error) {
-    pageError = error instanceof Error ? error.message.slice(0, 300) : 'Halaman gagal dihubungkan.'
+  if (PAGE_ID) {
+    try {
+      const pages = await graph<{ data?: { id: string; name: string; access_token: string }[] }>(`${GRAPH}/me/accounts?${new URLSearchParams({ fields: 'id,name,access_token', limit: '100', access_token: long.access_token })}`)
+      const page = pages.data?.find((item) => item.id === PAGE_ID)
+      if (!page) throw new Error('Halaman Facebook tidak ikut dipilih saat login.')
+      pageToken = page.access_token
+      pageName = page.name
+      await graph(`${GRAPH}/${PAGE_ID}/subscribed_apps`, {
+        method: 'POST',
+        body: new URLSearchParams({ subscribed_fields: 'leadgen', access_token: page.access_token }),
+      })
+    } catch (error) {
+      pageError = error instanceof Error ? error.message.slice(0, 300) : 'Halaman gagal dihubungkan.'
+    }
   }
 
   const connection: Connection = {
